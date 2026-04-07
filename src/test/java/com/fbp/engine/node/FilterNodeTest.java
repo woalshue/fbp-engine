@@ -23,7 +23,8 @@ class FilterNodeTest {
         this.filterNode = new FilterNode("temp-filter", this.targetKey, this.threshold);
 
         this.connection = new Connection("out-conn");
-        this.filterNode.getOutputPort().connect(connection);
+
+        this.filterNode.getOutputPort("out").connect(connection);
     }
 
     @Test
@@ -71,5 +72,35 @@ class FilterNodeTest {
 
         assertDoesNotThrow(() -> this.filterNode.process(message)); // 예외 발생하면 안 됨 (그냥 return; 해서 무시하고 있음)
         assertEquals(0, this.connection.getBufferSize()); // 키가 없는 메시지는 출력 포트로 전달되면 안 됨
+    }
+
+    @Test
+    @DisplayName("조건 만족 -> send 호출")
+    void onConditionCallSendTest() {
+        Message message = new Message(new HashMap<>(Map.of(targetKey, 35.0)));
+
+        this.filterNode.process(message);
+
+        assertEquals(1, this.connection.getBufferSize());
+
+        Message receive = this.connection.poll();
+        assertEquals(35.0, receive.get(targetKey));
+    }
+
+    @Test
+    @DisplayName("조건 미달 -> 차단")
+    void failConditionBlockingTest() {
+        Message message = new Message(new HashMap<>(Map.of(targetKey, 20.0)));
+
+        this.filterNode.process(message);
+
+        assertEquals(0, this.connection.getBufferSize()); // 비어있어야 함
+    }
+
+    @Test
+    @DisplayName("포트 구성 확인")
+    void portComposeTest() {
+        assertNotNull(this.filterNode.getInputPort("in"));
+        assertNotNull(this.filterNode.getOutputPort("out"));
     }
 }

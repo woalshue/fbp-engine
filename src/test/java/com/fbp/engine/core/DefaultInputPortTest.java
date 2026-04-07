@@ -35,6 +35,16 @@ class DefaultInputPortTest {
             public void process(Message message) {
                 processCalled.set(true); // 호출됨을 표시
             }
+
+            @Override
+            public void initialize() {
+
+            }
+
+            @Override
+            public void shutdown() {
+
+            }
         };
 
 

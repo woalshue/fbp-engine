@@ -5,7 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -33,7 +32,7 @@ class ConnectionTest {
 //            }
 //
 //            @Override
-//            public void receive(Message message) {
+//            public void receive(Message message)
 //                receiveMessages.add(message);
 //            }
 //        };

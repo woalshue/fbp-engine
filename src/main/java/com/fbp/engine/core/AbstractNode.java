@@ -1,19 +1,29 @@
 package com.fbp.engine.core;
 
 import com.fbp.engine.message.Message;
-import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-@Getter
+@Slf4j
 public abstract class AbstractNode implements Node {
 
-    private String id;
-    private Map<String, InputPort> inputPorts;
-    private Map<String, OutputPort> outputPorts;
+    private final String id;
+    protected Map<String, InputPort> inputPorts = new HashMap<>();
+    protected Map<String, OutputPort> outputPorts = new HashMap<>();
 
-    public void addInputPort(String name) {
+    protected AbstractNode(String id) {
+        this.id = id;
+    }
+
+    @Override
+    public String getId() {
+        return this.id;
+    }
+
+    protected void addInputPort(String name) {
         if(Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
@@ -21,7 +31,7 @@ public abstract class AbstractNode implements Node {
         this.inputPorts.put(name, new DefaultInputPort(name, this));
     }
 
-    public void addOutputPort(String name) {
+    protected void addOutputPort(String name) {
         if(Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
@@ -51,23 +61,30 @@ public abstract class AbstractNode implements Node {
         }
 
         OutputPort outputPort = this.outputPorts.get(portName);
-        outputPort.send(message);
+        if(Objects.nonNull(outputPort)) {
+            outputPort.send(message);
+        }
     }
 
-    abstract void onProcess(Message message);
-
-    @Override
-    public void process(Message message) {
-
-    }
+    protected abstract void onProcess(Message message);
 
     @Override
     public void initialize() {
+        log.info("[{}] Initializing", this.id);
+    }
 
+    // 로그출력 -> onPress -> 로그출력 흐름 안 깨지도록 final
+    @Override
+    public final void process(Message message) {
+        log.info("[{}] processing message: {}", this.id, message.getPayload());
+
+        onProcess(message);
+
+        log.info("[{}] processed message.", this.id);
     }
 
     @Override
     public void shutdown() {
-
+        log.info("[{}] Shutdown", this.id);
     }
 }
