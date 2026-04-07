@@ -1,0 +1,48 @@
+### Java & Maven ###
+target/
+*.class
+*.war
+*.ear
+*.jar
+*.nar
+*.cloud
+# Maven log files
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.utils_backup
+pom.xml.vit
+release.properties
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+### IntelliJ IDEA ###
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+# 개인 설정 파일 제외
+.idea/libraries/
+.idea/modules.xml
+.idea/workspace.xml
+.idea/shelf/
+.idea/assetWizardSettings.xml
+
+### macOS (맥북 전용) ###
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+.Spotlight-V100
+.Trashes
+Network Trash Folder
+Temporary Items
+
+### Logs & Temp ###
+*.log
+logs/
+temp/
+tmp/
