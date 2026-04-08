@@ -1,15 +1,15 @@
 package com.fbp.engine.runner;
 
-import com.fbp.engine.core.Connection;
-import com.fbp.engine.core.Node;
+import com.fbp.engine.core.*;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.*;
 //import com.fbp.engine.node.GeneratorNode;
 import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 
 // main 메서드에서 Message를 생성하고, PrintNode로 처리하는 코드를 작성하여 동작을 확인
@@ -18,6 +18,9 @@ public class Main {
 
     // 모든 스레드가 공유하는 종료 플래그 (4-5에서 사용)
     private static volatile boolean running = true;
+
+    // 8-5에서 사용 - CLI에서 특정 플로우를 stop 했을 때, 해당 스레드들을 끄기 위해 추적하는 맵
+    private static final Map<String, List<Thread>> flowWorkers = new ConcurrentHashMap<>();
 
     public static void main(String[] args) throws InterruptedException {
 
@@ -607,7 +610,6 @@ public class Main {
 //        log.info("=== Flow Finished ===");
 
 
-
         // SplitNode 사용한 분기 플로우
         // TimerNode -> SplitNode -> match -> PrintNode("경고")
         //                        -> mismatch -> PrintNode("정상")
@@ -690,61 +692,393 @@ public class Main {
 //        normalWorker.interrupt();
 
 
-
-
         // 4노드 파이프라인
         // TimerNode -> LogNode -> FilterNode(tick >= 3) -> PrintNode
         // 모든 노드에 initialize() 호출, 7초 후 shutdown()
         // LogNode에서는 모든 메시지 출력되고, PrintNode에서는 tick >= 3만 출력되는지 확인
-        System.out.println("=== FBP Engine step 6-5 ===");
+//        System.out.println("=== FBP Engine step 6-5 ===");
+//
+//        TimerNode timer = new TimerNode("timer", 1000); // 1초
+//        LogNode logger = new LogNode("logger");
+//        FilterNode filter = new FilterNode("filter", "tick", 3.0); // 3 이상만 통과
+//        PrintNode printer = new PrintNode("printer");
+//
+//        // timer -> conn1 -> -> logger -> conn2 -> filter -> conn3 -> printer
+//        Connection conn1 = new Connection("c1");
+//        Connection conn2 = new Connection("c2");
+//        Connection conn3 = new Connection("c3");
+//
+//        timer.getOutputPort("out").connect(conn1);
+//        conn1.setTarget(logger.getInputPort("in"));
+//
+//        logger.getOutputPort("out").connect(conn2);
+//        conn2.setTarget(filter.getInputPort("in"));
+//
+//        filter.getOutputPort("out").connect(conn3);
+//        conn3.setTarget(printer.getInputPort("in"));
+//
+//        Thread logWorker = createWorker(conn1, logger, "Log-Worker");
+//        Thread filterWorker = createWorker(conn2, filter, "Filter-Worker");
+//        Thread printWorker = createWorker(conn3, printer, "Print-Worker");
+//
+//        logWorker.start();
+//        filterWorker.start();
+//        printWorker.start();
+//
+//        timer.initialize();
+//        logger.initialize();
+//        filter.initialize();
+//        printer.initialize();
+//
+//        log.info("=== 관촬을 위해 7초간 잠듭니다 ===");
+//        Thread.sleep(7000);
+//
+//        log.info("=== Shut Down ===");
+//        timer.shutdown();
+//        logger.shutdown();
+//        filter.shutdown();
+//        printer.shutdown();
+//
+//        logWorker.interrupt();
+//        filterWorker.interrupt();
+//        printWorker.interrupt();
 
-        TimerNode timer = new TimerNode("timer", 1000); // 1초
-        LogNode logger = new LogNode("logger");
-        FilterNode filter = new FilterNode("filter", "tick", 3.0); // 3 이상만 통과
-        PrintNode printer = new PrintNode("printer");
 
-        // timer -> conn1 -> -> logger -> conn2 -> filter -> conn3 -> printer
-        Connection conn1 = new Connection("c1");
-        Connection conn2 = new Connection("c2");
-        Connection conn3 = new Connection("c3");
 
-        timer.getOutputPort("out").connect(conn1);
-        conn1.setTarget(logger.getInputPort("in"));
 
-        logger.getOutputPort("out").connect(conn2);
-        conn2.setTarget(filter.getInputPort("in"));
+//        System.out.println("=== FBP Engine step 7-2 ===");
+//
+//        TimerNode timer = new TimerNode("timer", 1000);
+//        LogNode logger = new LogNode("logger");
+//        FilterNode filter = new FilterNode("filter", "tick", 3.0);
+//        PrintNode printer = new PrintNode("printer");
+//
+//        // Flow 구성
+//        Flow flow = new Flow("4-node-pipeline")
+//                .addNode(timer).addNode(logger).addNode(filter).addNode(printer)
+//                .connect("timer", "out", "logger", "in")     // conn index 0
+//                .connect("logger", "out", "filter", "in")    // conn index 1
+//                .connect("filter", "out", "printer", "in");  // conn index 2
+//
+//        // 워커 생성 (flow에서 생성된 커넥션을 순서대로 꺼내 사용)
+//        List<Connection> conns = flow.getConnections();
+//
+//        Thread logWorker = createWorker(conns.get(0), logger, "Log-Worker");
+//        Thread filterWorker = createWorker(conns.get(1), filter, "Filter-Worker");
+//        Thread printWorker = createWorker(conns.get(2), printer, "Print-Worker");
+//
+//        logWorker.start();
+//        filterWorker.start();
+//        printWorker.start();
+//
+//        // 실행 및 종료
+//        flow.initialize();
+//
+//        log.info("=== 관찰을 위해 7초간 잠듭니다 ===");
+//        Thread.sleep(7000);
+//
+//        log.info("=== Shut Down ===");
+//        flow.shutdown();
+//
+//        logWorker.interrupt();
+//        filterWorker.interrupt();
+//        printWorker.interrupt();
 
-        filter.getOutputPort("out").connect(conn3);
-        conn3.setTarget(printer.getInputPort("in"));
 
-        Thread logWorker = createWorker(conn1, logger, "Log-Worker");
-        Thread filterWorker = createWorker(conn2, filter, "Filter-Worker");
-        Thread printWorker = createWorker(conn3, printer, "Print-Worker");
 
-        logWorker.start();
-        filterWorker.start();
-        printWorker.start();
 
-        timer.initialize();
-        logger.initialize();
-        filter.initialize();
-        printer.initialize();
 
-        log.info("=== 관촬을 위해 7초간 잠듭니다 ===");
-        Thread.sleep(7000);
+//        System.out.println("=== FBP Engine step 7-3 ===");
+//
+//        TimerNode timer = new TimerNode("timer", 500); // 500ms
+//        SplitNode splitter = new SplitNode("splitter", "tick", 3.0);
+//        PrintNode warnPrinter = new PrintNode("경고");
+//        PrintNode normalPrinter = new PrintNode("정상");
+//
+//        // Flow 구성
+//        Flow flow = new Flow("branching-pipeline")
+//                .addNode(timer).addNode(splitter).addNode(warnPrinter).addNode(normalPrinter)
+//                .connect("timer", "out", "splitter", "in")          // index 0: 입력선
+//                .connect("splitter", "match", "경고", "in")          // index 1: 3 이상(경고)
+//                .connect("splitter", "mismatch", "정상", "in");      // index 2: 3 미만(정상)
+//
+//        // 워커 스레드 생성 (flow에서 생성된 커넥션을 순서대로 꺼내 노드와 매칭)
+//        List<Connection> conns = flow.getConnections();
+//
+//        // splitter 워커: 입력선(0)에서 데이터를 꺼내 splitter로 전달
+//        Thread splitWorker = createWorker(conns.get(0), splitter, "Split-Worker");
+//        // warn 워커: 매치선(1)에서 데이터를 꺼내 warnPrinter로 전달
+//        Thread warnWorker = createWorker(conns.get(1), warnPrinter, "Warn-Worker");
+//        // normal 워커: 미스매치선(2)에서 데이터를 꺼내 normalPrinter로 전달
+//        Thread normalWorker = createWorker(conns.get(2), normalPrinter, "Normal-Worker");
+//
+//        splitWorker.start();
+//        warnWorker.start();
+//        normalWorker.start();
+//
+//        // 실행
+//        flow.initialize();
+//
+//        log.info("=== 3초간 관찰 (tick 0~5 예상) ===");
+//        Thread.sleep(3000);
+//
+//        // 종료
+//        log.info("=== Shut Down ===");
+//        flow.shutdown();
+//
+//        splitWorker.interrupt();
+//        warnWorker.interrupt();
+//        normalWorker.interrupt();
 
-        log.info("=== Shut Down ===");
-        timer.shutdown();
-        logger.shutdown();
-        filter.shutdown();
-        printer.shutdown();
 
-        logWorker.interrupt();
-        filterWorker.interrupt();
-        printWorker.interrupt();
+
+
+//        System.out.println("=== FBP Engine step 8-2 ===");
+//        // 엔진
+//        FlowEngine engine = new FlowEngine();
+//
+//        // 노드 생성
+//        TimerNode timer = new TimerNode("timer", 1000);
+//        LogNode logger = new LogNode("logger");
+//
+//        FilterNode filter = new FilterNode("filter", "tick", 3.0);
+//        PrintNode printer = new PrintNode("printer");
+//
+//        Flow flow = new Flow("monitoring");
+//        flow.addNode(timer).addNode(logger).addNode(filter).addNode(printer)
+//                .connect("timer", "out", "logger", "in")
+//                .connect("logger", "out", "filter", "in")
+//                .connect("filter", "out", "printer", "in");
+//
+//        engine.register(flow);
+//
+//        engine.startFlow("monitoring");
+//
+//        List<Connection> conns = flow.getConnections();
+//
+//        Thread logWorker = createWorker(conns.get(0), logger, "Log-Worker");
+//        Thread filterWorker = createWorker(conns.get(1), filter, "Filter-Worker");
+//        Thread printWorker = createWorker(conns.get(2), printer, "Print-Worker");
+//
+//        logWorker.start();
+//        filterWorker.start();
+//        printWorker.start();
+//
+//        // 5초간 관찰
+//        System.out.println("=== FlowEngine 기반 모니터링 중 (5초) ===");
+//        Thread.sleep(5000);
+//
+//        engine.shutdown();
+//
+//        // 워커 스레드 중단
+//        logWorker.interrupt();
+//        filterWorker.interrupt();
+//        printWorker.interrupt();
+
+
+
+
+//        System.out.println("=== FBP Engine step 8-3 ===");
+//        FlowEngine engine = new FlowEngine();
+//
+//        // 0.5초 주기
+//        TimerNode timerA = new TimerNode("timerA", 500);
+//        PrintNode printerA = new PrintNode("Printer-A");
+//        Flow flowA = new Flow("flow-A");
+//        flowA.addNode(timerA).addNode(printerA)
+//                .connect("timerA", "out", "Printer-A", "in");
+//
+//        // 1.0초 주기
+//        TimerNode timerB = new TimerNode("timerB", 1000);
+//        PrintNode printerB = new PrintNode("Printer-B");
+//        Flow flowB = new Flow("flow-B");
+//        flowB.addNode(timerB).addNode(printerB)
+//                .connect("timerB", "out", "Printer-B", "in");
+//
+//        // 엔진에 두 플로우 모두 등록, 시작
+//        engine.register(flowA);
+//        engine.register(flowB);
+//
+//        engine.startFlow("flow-A");
+//        engine.startFlow("flow-B");
+//
+//        // 각각의 워커 스레드 생성 및 실행
+//        // Flow A 워커
+//        Thread workerA = createWorker(flowA.getConnections().getFirst(), printerA, "Worker-A");
+//        // Flow B 워커
+//        Thread workerB = createWorker(flowB.getConnections().getFirst(), printerB, "Worker-B");
+//
+//        workerA.start();
+//        workerB.start();
+//
+//        System.out.println("=== 두 개의 플로우가 독립적으로 실행 중입니다 (5초) ===");
+//        Thread.sleep(5000);
+//
+//        // 전체 종료
+//        System.out.println("=== 전체 종료 ===");
+//        engine.shutdown(); // 모든 등록된 플로우의 노드들을 정지시킴
+//
+//        workerA.interrupt();
+//        workerB.interrupt();
+
+
+//        System.out.println("=== FBP Engine step 8-4 ===");
+//        FlowEngine engine = new FlowEngine();
+//
+//        // 0.5초 주기
+//        TimerNode timerA = new TimerNode("timerA", 500);
+//        PrintNode printerA = new PrintNode("Printer-A");
+//        Flow flowA = new Flow("flow-A");
+//        flowA.addNode(timerA).addNode(printerA)
+//                .connect("timerA", "out", "Printer-A", "in");
+//
+//        // 1.0초 주기
+//        TimerNode timerB = new TimerNode("timerB", 1000);
+//        PrintNode printerB = new PrintNode("Printer-B");
+//        Flow flowB = new Flow("flow-B");
+//        flowB.addNode(timerB).addNode(printerB)
+//                .connect("timerB", "out", "Printer-B", "in");
+//
+//        // 엔진에 두 플로우 모두 등록, 시작
+//        engine.register(flowA);
+//        engine.register(flowB);
+//
+//        engine.listFlows(); // 초기 리스트 확인
+//
+//        engine.startFlow("flow-A");
+//        engine.startFlow("flow-B");
+//
+//        engine.listFlows(); // 상태 확인
+//
+//        // 각각의 워커 스레드 생성 및 실행
+//        // Flow A 워커
+//        Thread workerA = createWorker(flowA.getConnections().getFirst(), printerA, "Worker-A");
+//        // Flow B 워커
+//        Thread workerB = createWorker(flowB.getConnections().getFirst(), printerB, "Worker-B");
+//
+//        workerA.start();
+//        workerB.start();
+//
+//        System.out.println("=== 두 개의 플로우가 독립적으로 실행 중입니다 (5초) ===");
+//        Thread.sleep(5000);
+//
+//        log.info("=== flow-A 만 정지 시도");
+//        engine.stopFlow("flow-A");
+//        engine.listFlows(); // flow-A는 STOPPED, flow-B는 RUNNING이어야 함
+//
+//        // 전체 종료
+//        System.out.println("=== 전체 종료 ===");
+//        engine.shutdown(); // 모든 등록된 플로우의 노드들을 정지시킴
+//
+//        workerA.interrupt();
+//        workerB.interrupt();
+
+
+
+
+
+        System.out.println("=== FBP Engine step 8-5 ===");
+        FlowEngine engine = new FlowEngine();
+
+        TimerNode timerA = new TimerNode("timerA", 3500);
+        PrintNode printerA = new PrintNode("Printer-A");
+        Flow flowA = new Flow("flow-A");
+        flowA.addNode(timerA).addNode(printerA)
+                .connect("timerA", "out", "Printer-A", "in");
+
+        TimerNode timerB = new TimerNode("timerB", 3500);
+        PrintNode printerB = new PrintNode("Printer-B");
+        Flow flowB = new Flow("flow-B");
+        flowB.addNode(timerB).addNode(printerB)
+                .connect("timerB", "out", "Printer-B", "in");
+
+        // 엔진에 두 플로우 모두 등록, 시작
+        engine.register(flowA);
+        engine.register(flowB);
+
+        Scanner scanner = new Scanner(System.in);
+        System.out.println("=== FBP Engine CLI 시작 ===");
+
+        // 명령어 루프
+        while (true) {
+            System.out.print("fbp> ");
+            String input = scanner.nextLine().trim();
+
+            if (input.isEmpty()) {
+                continue;
+            }
+
+            String[] tokens = input.split("\\s+"); // 개행 써서 공백 기준으로 잘르기
+            String command = tokens[0];
+
+            try {
+                if (command.equals("list")) {
+                    engine.listFlows();
+
+                } else if (command.equals("start")) {
+                    if (tokens.length < 2) {
+                        System.out.println("사용법: start <플로우ID>");
+                        continue;
+                    }
+                    String flowId = tokens[1];
+
+                    // 엔진 상태 RUNNING으로 변경
+                    engine.startFlow(flowId);
+
+                    // 실제 일할 스레드(워커) 생성 및 시작
+                    if (flowId.equals("flow-A") && !flowWorkers.containsKey("flow-A")) {
+                        Thread workerA = createWorker(flowA.getConnections().getFirst(), printerA, "Worker-A");
+                        flowWorkers.put("flow-A", List.of(workerA));
+                        workerA.start();
+                    } else if (flowId.equals("flow-B") && !flowWorkers.containsKey("flow-B")) {
+                        Thread workerB = createWorker(flowB.getConnections().getFirst(), printerB, "Worker-B");
+                        flowWorkers.put("flow-B", List.of(workerB));
+                        workerB.start();
+                    }
+
+                } else if (command.equals("stop")) {
+                    if (tokens.length < 2) {
+                        System.out.println("사용법: stop <플로우ID>");
+                        continue;
+                    }
+                    String flowId = tokens[1];
+
+                    // 엔진 상태 STOPPED로 변경 및 노드 shutdown 호출
+                    engine.stopFlow(flowId);
+
+                    // 해당 플로우의 스레드 강제 중단
+                    List<Thread> workers = flowWorkers.get(flowId);
+                    if (workers != null) {
+                        for (Thread w : workers) {
+                            w.interrupt();
+                        }
+                        flowWorkers.remove(flowId); // 맵에서 제거
+                    }
+
+                } else if (command.equals("exit")) {
+                    engine.shutdown();
+
+                    // 살아있는 모든 스레드 종료
+                    for (List<Thread> workers : flowWorkers.values()) {
+                        for (Thread w : workers) {
+                            w.interrupt();
+                        }
+                    }
+                    System.out.println("[Engine] 엔진 종료됨");
+                    break;
+
+                } else {
+                    System.out.println("알 수 없는 명령어입니다. (list, start, stop, exit)");
+                }
+            } catch (Exception e) {
+                System.out.println("Error: " + e.getMessage());
+            }
+        }
+
+        scanner.close();
     }
 
-    // 6-5에서 쓰기 위해 (반복 코드 줄이려고)
+    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5 에서 쓰기 위해 (반복 코드 줄이려고)
     private static Thread createWorker(Connection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {

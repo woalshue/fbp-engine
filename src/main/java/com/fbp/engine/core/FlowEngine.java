@@ -1,0 +1,121 @@
+package com.fbp.engine.core;
+
+import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Slf4j
+public class FlowEngine {
+
+    // 엔진의 상태를 정의하는 Enum
+    public enum State {
+        INITIALIZED, RUNNING, STOPPED
+    }
+
+    private final Map<String, Flow> flows;
+
+    // 각 플로우 ID 별 상태 관리하기 위한
+    private final Map<String, State> flowStates;
+
+    @Getter
+    private State state;
+
+    public FlowEngine() {
+        this.flows = new ConcurrentHashMap<>(); // 스레드 안정성 위해서 해시맵 말고.
+        this.flowStates = new ConcurrentHashMap<>(); // 개별 상태 저장하는 곳
+        this.state = State.INITIALIZED;
+    }
+
+    // 플로우를 flows 맵에 등록
+    // [Engine] 플로우 'flowId' 등록됨 로그 출력
+    public void register(Flow flow) {
+
+        if (Objects.isNull(flow)) {
+            throw new IllegalArgumentException("파라미터로 전달된 등록할 flow가 null입니다.");
+        }
+
+        this.flows.put(flow.getId(), flow);
+        this.flowStates.put(flow.getId(), State.INITIALIZED);
+
+        log.info("[Engine] 플로우 '{}' 등록됨", flow.getId());
+    }
+
+    public void startFlow(String flowId) {
+
+        if (Objects.isNull(flowId) || flowId.isBlank()) {
+            throw new IllegalArgumentException("파라미터로 전달된 flowId가 null이거나 비어있습니다.");
+        }
+
+        // flows에서 flowId 조회
+        Flow flow = this.flows.get(flowId);
+
+        // 없으면 예외 던짐
+        if (Objects.isNull(flow)) {
+            throw new IllegalArgumentException("존재하지 않는 플로우 ID입니다: " + flowId);
+        }
+
+        // 유효성 검증
+        List<String> errors = flow.validate();
+
+        // 에러 있으면 예외 던짐
+        if (!errors.isEmpty()) {
+            throw new IllegalStateException("플로우 유효성 검증 에러: " + String.join(", ", errors));
+        }
+
+        flow.initialize();
+
+        this.flowStates.put(flowId, State.RUNNING);
+        this.state = State.RUNNING;
+
+        log.info("[Engine] 플로우 '{}' 시작됨", flowId);
+    }
+
+    // 하나만 셧다운
+    public void stopFlow(String flowId) {
+
+        Flow flow = this.flows.get(flowId);
+
+        if (Objects.nonNull(flow)) {
+            flow.shutdown();
+            this.flowStates.put(flowId, State.STOPPED);
+
+            log.info("[Engine] 플로우 '{}' 정지됨", flowId);
+        }
+    }
+
+    // 전체 셧다운
+    public void shutdown() {
+
+        for (Flow flow : this.flows.values()) {
+            flow.shutdown();
+            this.flowStates.put(flow.getId(), State.STOPPED);
+        }
+
+        this.state = State.STOPPED;
+    }
+
+    // 모든 플로우의 ID와 상태 출력
+    public void listFlows() {
+        System.out.println("=== [Engine] Flow List Status ===");
+
+        if (this.flows.isEmpty()) {
+            System.out.println("등록된 플로우가 없습니다.");
+        } else {
+            for (String flowId : this.flows.keySet()) {
+                System.out.printf("Flow ID : %s | Status : %s%n", flowId, this.flowStates.get(flowId));
+            }
+        }
+    }
+
+    // 외부에서 특정 플로우의 상태를 확인할 수 있는 메서드 추가함
+    public State getFlowState(String flowId) {
+        return this.flowStates.getOrDefault(flowId, State.INITIALIZED);
+    }
+
+    // 등록된 플로우 맵을 반환 - 수정 방지를 위해 Unmodifiable 맵 반환
+    public Map<String, Flow> getFlows() {
+        return Collections.unmodifiableMap(this.flows);
+    }
+}
