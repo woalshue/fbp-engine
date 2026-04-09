@@ -12,11 +12,18 @@ public class Message {
     private final UUID id; // UUID
     private final Map<String, Object> payload;
     private final long timestamp;
+    private final String sourcePort; // 출처 포트 이름 저장할 필드
 
+    // 기존 생성자
     public Message(Map<String, Object> payload) {
+        this(UUID.randomUUID(), payload, System.currentTimeMillis(), null); // 처음 생성될 때는 출처 없으니 널
+    }
 
-        this.id = UUID.randomUUID(); // ID 자동 생성
-        this.timestamp = System.currentTimeMillis(); // 타임스탬프 자동 기록
+    // 내부에서만 쓰는 전체 생성자
+    private Message(UUID id, Map<String, Object> payload, long timestamp, String sourcePort) {
+        this.id = id;
+        this.timestamp = timestamp;
+        this.sourcePort = sourcePort;
 
         // 페이로드 불변 복사
         if(Objects.isNull(payload)) {
@@ -24,6 +31,11 @@ public class Message {
         } else {
             this.payload = Map.copyOf(payload);
         }
+    }
+
+    // 출처 포트 달아주는 메서드
+    public Message withSourcePort(String portName) {
+        return new Message(this.id, this.payload, this.timestamp, portName);
     }
 
     // 페이로드에서 키로 값을 꺼냄
@@ -35,15 +47,6 @@ public class Message {
 
         return (T) this.payload.get(key);
     }
-
-//    @Override
-//    public String toString() {
-//        return "Message{" +
-//                "id=" + id +
-//                ", payload=" + payload +
-//                ", timestamp=" + timestamp +
-//                '}';
-//    }
 
     // 기존 페이로드에 항목을 추가한 새 Message 리턴 (원본 불변)
     public Message withEntry(String key, Object value) {

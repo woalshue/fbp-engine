@@ -1,0 +1,5 @@
+Message(id=97585ada-fa84-4c0a-82cc-1edc54ff0ff0, payload={unit=°C, temperature=29.8, sensorId=tempSensor, timestamp=1775700234442}, timestamp=1775700234443)
+Message(id=43791f72-f827-4915-ab0e-3c9123173c59, payload={unit=°C, temperature=21.3, sensorId=tempSensor, timestamp=1775700235441}, timestamp=1775700235441)
+Message(id=741c1aa8-698b-411d-9c71-bf227060c613, payload={unit=°C, temperature=17.8, sensorId=tempSensor, timestamp=1775700237441}, timestamp=1775700237441)
+Message(id=84fd3a0d-35eb-44f6-92e0-b467aee03863, payload={unit=°C, temperature=27.2, sensorId=tempSensor, timestamp=1775700241443}, timestamp=1775700241443)
+Message(id=9659950f-e96e-4f1d-a2a5-c0045dda39ff, payload={unit=°C, temperature=23.1, sensorId=tempSensor, timestamp=1775700242443}, timestamp=1775700242444)

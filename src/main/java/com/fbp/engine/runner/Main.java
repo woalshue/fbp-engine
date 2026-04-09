@@ -4,13 +4,14 @@ import com.fbp.engine.core.*;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.*;
 //import com.fbp.engine.node.GeneratorNode;
-import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
 
 // main 메서드에서 Message를 생성하고, PrintNode로 처리하는 코드를 작성하여 동작을 확인
 @Slf4j
@@ -22,7 +23,7 @@ public class Main {
     // 8-5에서 사용 - CLI에서 특정 플로우를 stop 했을 때, 해당 스레드들을 끄기 위해 추적하는 맵
     private static final Map<String, List<Thread>> flowWorkers = new ConcurrentHashMap<>();
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) throws InterruptedException, IOException {
 
 //        System.out.println("=== FBP Engine step 2-5 ===");
 //        // 페이로드 생성
@@ -744,8 +745,6 @@ public class Main {
 //        printWorker.interrupt();
 
 
-
-
 //        System.out.println("=== FBP Engine step 7-2 ===");
 //
 //        TimerNode timer = new TimerNode("timer", 1000);
@@ -783,9 +782,6 @@ public class Main {
 //        logWorker.interrupt();
 //        filterWorker.interrupt();
 //        printWorker.interrupt();
-
-
-
 
 
 //        System.out.println("=== FBP Engine step 7-3 ===");
@@ -831,8 +827,6 @@ public class Main {
 //        normalWorker.interrupt();
 
 
-
-
 //        System.out.println("=== FBP Engine step 8-2 ===");
 //        // 엔진
 //        FlowEngine engine = new FlowEngine();
@@ -874,8 +868,6 @@ public class Main {
 //        logWorker.interrupt();
 //        filterWorker.interrupt();
 //        printWorker.interrupt();
-
-
 
 
 //        System.out.println("=== FBP Engine step 8-3 ===");
@@ -974,111 +966,393 @@ public class Main {
 //        workerB.interrupt();
 
 
+//        System.out.println("=== FBP Engine step 8-5 ===");
+//        FlowEngine engine = new FlowEngine();
+//
+//        TimerNode timerA = new TimerNode("timerA", 3500);
+//        PrintNode printerA = new PrintNode("Printer-A");
+//        Flow flowA = new Flow("flow-A");
+//        flowA.addNode(timerA).addNode(printerA)
+//                .connect("timerA", "out", "Printer-A", "in");
+//
+//        TimerNode timerB = new TimerNode("timerB", 3500);
+//        PrintNode printerB = new PrintNode("Printer-B");
+//        Flow flowB = new Flow("flow-B");
+//        flowB.addNode(timerB).addNode(printerB)
+//                .connect("timerB", "out", "Printer-B", "in");
+//
+//        // 엔진에 두 플로우 모두 등록, 시작
+//        engine.register(flowA);
+//        engine.register(flowB);
+//
+//        Scanner scanner = new Scanner(System.in);
+//        System.out.println("=== FBP Engine CLI 시작 ===");
+//
+//        // 명령어 루프
+//        while (true) {
+//            System.out.print("fbp> ");
+//            String input = scanner.nextLine().trim();
+//
+//            if (input.isEmpty()) {
+//                continue;
+//            }
+//
+//            String[] tokens = input.split("\\s+"); // 개행 써서 공백 기준으로 잘르기
+//            String command = tokens[0];
+//
+//            try {
+//                if (command.equals("list")) {
+//                    engine.listFlows();
+//
+//                } else if (command.equals("start")) {
+//                    if (tokens.length < 2) {
+//                        System.out.println("사용법: start <플로우ID>");
+//                        continue;
+//                    }
+//                    String flowId = tokens[1];
+//
+//                    // 엔진 상태 RUNNING으로 변경
+//                    engine.startFlow(flowId);
+//
+//                    // 실제 일할 스레드(워커) 생성 및 시작
+//                    if (flowId.equals("flow-A") && !flowWorkers.containsKey("flow-A")) {
+//                        Thread workerA = createWorker(flowA.getConnections().getFirst(), printerA, "Worker-A");
+//                        flowWorkers.put("flow-A", List.of(workerA));
+//                        workerA.start();
+//                    } else if (flowId.equals("flow-B") && !flowWorkers.containsKey("flow-B")) {
+//                        Thread workerB = createWorker(flowB.getConnections().getFirst(), printerB, "Worker-B");
+//                        flowWorkers.put("flow-B", List.of(workerB));
+//                        workerB.start();
+//                    }
+//
+//                } else if (command.equals("stop")) {
+//                    if (tokens.length < 2) {
+//                        System.out.println("사용법: stop <플로우ID>");
+//                        continue;
+//                    }
+//                    String flowId = tokens[1];
+//
+//                    // 엔진 상태 STOPPED로 변경 및 노드 shutdown 호출
+//                    engine.stopFlow(flowId);
+//
+//                    // 해당 플로우의 스레드 강제 중단
+//                    List<Thread> workers = flowWorkers.get(flowId);
+//                    if (workers != null) {
+//                        for (Thread w : workers) {
+//                            w.interrupt();
+//                        }
+//                        flowWorkers.remove(flowId); // 맵에서 제거
+//                    }
+//
+//                } else if (command.equals("exit")) {
+//                    engine.shutdown();
+//
+//                    // 살아있는 모든 스레드 종료
+//                    for (List<Thread> workers : flowWorkers.values()) {
+//                        for (Thread w : workers) {
+//                            w.interrupt();
+//                        }
+//                    }
+//                    System.out.println("[Engine] 엔진 종료됨");
+//                    break;
+//
+//                } else {
+//                    System.out.println("알 수 없는 명령어입니다. (list, start, stop, exit)");
+//                }
+//            } catch (Exception e) {
+//                System.out.println("Error: " + e.getMessage());
+//            }
+//        }
+//
+//        scanner.close();
+
+
+//        System.out.println("=== FBP Engine step 9-4 ===");
+//
+//        TimerNode timer = new TimerNode("timer", 1000);
+//        TemperatureSensorNode sensor = new TemperatureSensorNode("sensor", 15.0, 45.0);
+//        ThresholdFilterNode filter = new ThresholdFilterNode("filter", "temperature", 30.0);
+//        AlertNode alertNode = new AlertNode("alertNode");
+//        LogNode logNode = new LogNode("logNode");
+//
+//        Flow flow = new Flow("monitoringFlow");
+//        flow.addNode(timer)
+//                .addNode(sensor)
+//                .addNode(filter)
+//                .addNode(alertNode)
+//                .addNode(logNode)
+//                .connect("timer", "out", "sensor", "trigger")
+//                .connect("sensor", "out", "filter", "in")
+//                .connect("filter", "alert", "alertNode", "in")
+//                .connect("filter", "normal", "logNode", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("monitoringFlow");
+//
+//        List<Thread> workers = new ArrayList<>();
+//
+//        // 각각의 커넥션에 대해 워커 생성 및 실행
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            // 어떤 입력 포트로 들어가는 커넥션인지 확인
+//            if (targetPort == sensor.getInputPort("trigger")) {
+//                targetNode = sensor;
+//            } else if (targetPort == filter.getInputPort("in")) {
+//                targetNode = filter;
+//            } else if (targetPort == alertNode.getInputPort("in")) {
+//                targetNode = alertNode;
+//            } else if (targetPort == logNode.getInputPort("in")) {
+//                targetNode = logNode;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println("=== 모니터링 시스템이 가동 중입니다 (10초) ===");
+//        Thread.sleep(10000);
+//
+//        // 전체 종료
+//        System.out.println("=== 10초 경과: 시스템 전체 종료 ===");
+//        engine.shutdown(); // 모든 노드 정지 상태로 변경 및 shutdown 호출
+//
+//        // 모든 워커 인터럽트
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
+
+
+//        System.out.println("=== FBP Engine step 9-5 ===");
+//
+//        List<Thread> workers = new ArrayList<>();
+//
+//        TimerNode timer = new TimerNode("timer", 1000);
+//
+//        TemperatureSensorNode tempSensor = new TemperatureSensorNode("tempSensor", 15.0, 45.0);
+//        ThresholdFilterNode tempFilter = new ThresholdFilterNode("tempFilter", "temperature", 30.0);
+//        AlertNode tempAlert = new AlertNode("tempAlert");
+//
+//        HumiditySensorNode humSensor = new HumiditySensorNode("humSensor", 30.0, 90.0);
+//        ThresholdFilterNode humFilter = new ThresholdFilterNode("humFilter", "humidity", 70.0);
+//        AlertNode humAlert = new AlertNode("humAlert");
+//
+//        LogNode logNode = new LogNode("logNode");
+//
+//        Flow flow = new Flow("totalMonitoringFlow");
+//        flow.addNode(timer)
+//                .addNode(tempSensor).addNode(tempFilter).addNode(tempAlert)
+//                .addNode(humSensor).addNode(humFilter).addNode(humAlert)
+//                .addNode(logNode);
+//
+//        flow.connect("timer", "out", "tempSensor", "trigger") // 타이머 하나가
+//                .connect("timer", "out", "humSensor", "trigger")  // 두 센서를 동시에 트리거
+//
+//                .connect("tempSensor", "out", "tempFilter", "in")
+//                .connect("tempFilter", "alert", "tempAlert", "in")
+//                .connect("tempFilter", "normal", "logNode", "in")
+//
+//                .connect("humSensor", "out", "humFilter", "in")
+//                .connect("humFilter", "alert", "humAlert", "in")
+//                .connect("humFilter", "normal", "logNode", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("totalMonitoringFlow");
+//
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            // 목적지 노드 판별
+//            if (targetPort == tempSensor.getInputPort("trigger")) {
+//                targetNode = tempSensor;
+//            } else if (targetPort == humSensor.getInputPort("trigger")) {
+//                targetNode = humSensor;
+//            } else if (targetPort == tempFilter.getInputPort("in")) {
+//                targetNode = tempFilter;
+//            } else if (targetPort == humFilter.getInputPort("in")) {
+//                targetNode = humFilter;
+//            } else if (targetPort == tempAlert.getInputPort("in")) {
+//                targetNode = tempAlert;
+//            } else if (targetPort == humAlert.getInputPort("in")) {
+//                targetNode = humAlert;
+//            } else if (targetPort == logNode.getInputPort("in")) {
+//                targetNode = logNode;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println(">>> [Engine] 온습도 통합 모니터링 가동 중 (10초)...");
+//        Thread.sleep(10000);
+//
+//        System.out.println(">>> [Engine] 10초 경과: 시스템 종료");
+//        engine.shutdown();
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
+
+
+//        System.out.println("=== FBP Engine step 9-6 ===");
+//        List<Thread> workers = new ArrayList<>();
+//
+//        TimerNode timer = new TimerNode("timer", 1000);
+//
+//        TemperatureSensorNode tempSensor = new TemperatureSensorNode("tempSensor", 15.0, 45.0);
+//        ThresholdFilterNode tempFilter = new ThresholdFilterNode("tempFilter", "temperature", 30.0);
+//        AlertNode tempAlert = new AlertNode("tempAlert");
+//
+//        String projectPath = System.getProperty("user.dir");
+//        String resourcePath = projectPath + "/src/main/resources/normal_temperature.txt";
+//        FileWriterNode tempFileWriter = new FileWriterNode("tempFileWriter", resourcePath);
+//
+//        HumiditySensorNode humSensor = new HumiditySensorNode("humSensor", 30.0, 90.0);
+//        ThresholdFilterNode humFilter = new ThresholdFilterNode("humFilter", "humidity", 70.0);
+//        AlertNode humAlert = new AlertNode("humAlert");
+//
+//        LogNode logNode = new LogNode("logNode");
+//
+//        Flow flow = new Flow("totalMonitoringFlow");
+//        flow.addNode(timer)
+//                .addNode(tempSensor).addNode(tempFilter).addNode(tempAlert).addNode(tempFileWriter) // FileWriter 추가
+//                .addNode(humSensor).addNode(humFilter).addNode(humAlert)
+//                .addNode(logNode);
+//
+//        flow.connect("timer", "out", "tempSensor", "trigger")
+//                .connect("timer", "out", "humSensor", "trigger")
+//
+//                .connect("tempSensor", "out", "tempFilter", "in")
+//                .connect("tempFilter", "alert", "tempAlert", "in")
+//                .connect("tempFilter", "normal", "logNode", "in")
+//                .connect("tempFilter", "normal", "tempFileWriter", "in")
+//
+//                .connect("humSensor", "out", "humFilter", "in")
+//                .connect("humFilter", "alert", "humAlert", "in")
+//                .connect("humFilter", "normal", "logNode", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("totalMonitoringFlow");
+//
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            // 목적지 노드 판별
+//            if (targetPort == tempSensor.getInputPort("trigger")) {
+//                targetNode = tempSensor;
+//            } else if (targetPort == humSensor.getInputPort("trigger")) {
+//                targetNode = humSensor;
+//            } else if (targetPort == tempFilter.getInputPort("in")) {
+//                targetNode = tempFilter;
+//            } else if (targetPort == humFilter.getInputPort("in")) {
+//                targetNode = humFilter;
+//            } else if (targetPort == tempAlert.getInputPort("in")) {
+//                targetNode = tempAlert;
+//            } else if (targetPort == humAlert.getInputPort("in")) {
+//                targetNode = humAlert;
+//            } else if (targetPort == logNode.getInputPort("in")) {
+//                targetNode = logNode;
+//            } else if (targetPort == tempFileWriter.getInputPort("in")) { // [추가] FileWriter 노드 워커 할당
+//                targetNode = tempFileWriter;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println(">>> [Engine] 온습도 통합 모니터링 가동 중 (정상 온도 파일 저장 포함)...");
+//        Thread.sleep(10000);
+//
+//        System.out.println(">>> [Engine] 10초 경과: 시스템 종료");
+//        engine.shutdown();
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
 
 
 
-        System.out.println("=== FBP Engine step 8-5 ===");
+
+
+        System.out.println("=== FBP Engine step 10-5 ===");
+
+        // 파일 경로 설정, 이전 기록 삭제
+        String projectPath = System.getProperty("user.dir");
+        String resourcePath = projectPath + "/src/main/resources/normal_temperature.txt";
+        Files.deleteIfExists(Path.of(resourcePath));
+
+        TimerNode timer = new TimerNode("timer", 1000);
+        TemperatureSensorNode sensor = new TemperatureSensorNode("sensor", 15.0, 45.0);
+        ThresholdFilterNode filter = new ThresholdFilterNode("filter", "temperature", 30.0);
+        AlertNode alerter = new AlertNode("alerter");
+        LogNode logger = new LogNode("logger");
+        FileWriterNode fileWriter = new FileWriterNode("fileWriter", resourcePath);
+
+        Flow flow = new Flow("finalIntegration");
+        flow.addNode(timer)
+                .addNode(sensor)
+                .addNode(filter)
+                .addNode(alerter)
+                .addNode(logger)
+                .addNode(fileWriter)
+                .connect("timer", "out", "sensor", "trigger")
+                .connect("sensor", "out", "filter", "in")
+                .connect("filter", "alert", "alerter", "in")
+                .connect("filter", "normal", "logger", "in")
+                .connect("logger", "out", "fileWriter", "in");
+
         FlowEngine engine = new FlowEngine();
+        engine.register(flow);
+        engine.startFlow("finalIntegration");
 
-        TimerNode timerA = new TimerNode("timerA", 3500);
-        PrintNode printerA = new PrintNode("Printer-A");
-        Flow flowA = new Flow("flow-A");
-        flowA.addNode(timerA).addNode(printerA)
-                .connect("timerA", "out", "Printer-A", "in");
+        List<Thread> workers = new ArrayList<>();
+        for (Connection conn : flow.getConnections()) {
+            Node targetNode = null;
+            InputPort targetPort = conn.getTarget();
 
-        TimerNode timerB = new TimerNode("timerB", 3500);
-        PrintNode printerB = new PrintNode("Printer-B");
-        Flow flowB = new Flow("flow-B");
-        flowB.addNode(timerB).addNode(printerB)
-                .connect("timerB", "out", "Printer-B", "in");
-
-        // 엔진에 두 플로우 모두 등록, 시작
-        engine.register(flowA);
-        engine.register(flowB);
-
-        Scanner scanner = new Scanner(System.in);
-        System.out.println("=== FBP Engine CLI 시작 ===");
-
-        // 명령어 루프
-        while (true) {
-            System.out.print("fbp> ");
-            String input = scanner.nextLine().trim();
-
-            if (input.isEmpty()) {
-                continue;
+            if (targetPort == sensor.getInputPort("trigger")) {
+                targetNode = sensor;
+            } else if (targetPort == filter.getInputPort("in")) {
+                targetNode = filter;
+            } else if (targetPort == alerter.getInputPort("in")) {
+                targetNode = alerter;
+            } else if (targetPort == logger.getInputPort("in")) {
+                targetNode = logger;
+            } else if (targetPort == fileWriter.getInputPort("in")) {
+                targetNode = fileWriter;
             }
 
-            String[] tokens = input.split("\\s+"); // 개행 써서 공백 기준으로 잘르기
-            String command = tokens[0];
-
-            try {
-                if (command.equals("list")) {
-                    engine.listFlows();
-
-                } else if (command.equals("start")) {
-                    if (tokens.length < 2) {
-                        System.out.println("사용법: start <플로우ID>");
-                        continue;
-                    }
-                    String flowId = tokens[1];
-
-                    // 엔진 상태 RUNNING으로 변경
-                    engine.startFlow(flowId);
-
-                    // 실제 일할 스레드(워커) 생성 및 시작
-                    if (flowId.equals("flow-A") && !flowWorkers.containsKey("flow-A")) {
-                        Thread workerA = createWorker(flowA.getConnections().getFirst(), printerA, "Worker-A");
-                        flowWorkers.put("flow-A", List.of(workerA));
-                        workerA.start();
-                    } else if (flowId.equals("flow-B") && !flowWorkers.containsKey("flow-B")) {
-                        Thread workerB = createWorker(flowB.getConnections().getFirst(), printerB, "Worker-B");
-                        flowWorkers.put("flow-B", List.of(workerB));
-                        workerB.start();
-                    }
-
-                } else if (command.equals("stop")) {
-                    if (tokens.length < 2) {
-                        System.out.println("사용법: stop <플로우ID>");
-                        continue;
-                    }
-                    String flowId = tokens[1];
-
-                    // 엔진 상태 STOPPED로 변경 및 노드 shutdown 호출
-                    engine.stopFlow(flowId);
-
-                    // 해당 플로우의 스레드 강제 중단
-                    List<Thread> workers = flowWorkers.get(flowId);
-                    if (workers != null) {
-                        for (Thread w : workers) {
-                            w.interrupt();
-                        }
-                        flowWorkers.remove(flowId); // 맵에서 제거
-                    }
-
-                } else if (command.equals("exit")) {
-                    engine.shutdown();
-
-                    // 살아있는 모든 스레드 종료
-                    for (List<Thread> workers : flowWorkers.values()) {
-                        for (Thread w : workers) {
-                            w.interrupt();
-                        }
-                    }
-                    System.out.println("[Engine] 엔진 종료됨");
-                    break;
-
-                } else {
-                    System.out.println("알 수 없는 명령어입니다. (list, start, stop, exit)");
-                }
-            } catch (Exception e) {
-                System.out.println("Error: " + e.getMessage());
+            if (targetNode != null) {
+                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+                worker.start();
+                workers.add(worker);
             }
         }
 
-        scanner.close();
+        System.out.println("시스템 가동 중... (10초)");
+        Thread.sleep(10000);
+
+        System.out.println("10초 경과: 시스템 종료");
+        engine.shutdown();
+        for (Thread worker : workers) {
+            worker.interrupt();
+        }
     }
 
-    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5 에서 쓰기 위해 (반복 코드 줄이려고)
+    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5, 9-4, 9-5, 9-6, 10-5 에서 쓰기 위해 (반복 코드 줄이려고)
     private static Thread createWorker(Connection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {

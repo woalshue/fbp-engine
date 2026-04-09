@@ -27,7 +27,12 @@ public class DefaultInputPort implements InputPort {
 
         // 메시지를 노드에게 전달하여 실제 로직을 수행하게 함
         if(Objects.nonNull(this.owner) && Objects.nonNull(message)) {
-            this.owner.process(message);
+
+            // 메시지에 현재 포트의 이름을 달아줌
+            Message taggedMessage = message.withSourcePort(this.name);
+
+            // 포트 이름이 붙어 있는 메시지를 노드의 process로 전달
+            this.owner.process(taggedMessage);
         }
     }
 }
