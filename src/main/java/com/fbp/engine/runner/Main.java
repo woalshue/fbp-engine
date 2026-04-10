@@ -6,10 +6,7 @@ import com.fbp.engine.node.*;
 //import com.fbp.engine.node.GeneratorNode;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -23,7 +20,7 @@ public class Main {
     // 8-5에서 사용 - CLI에서 특정 플로우를 stop 했을 때, 해당 스레드들을 끄기 위해 추적하는 맵
     private static final Map<String, List<Thread>> flowWorkers = new ConcurrentHashMap<>();
 
-    public static void main(String[] args) throws InterruptedException, IOException {
+    public static void main(String[] args) throws Exception, InterruptedException, IOException {
 
 //        System.out.println("=== FBP Engine step 2-5 ===");
 //        // 페이로드 생성
@@ -1284,55 +1281,233 @@ public class Main {
 //        }
 
 
+//        System.out.println("=== FBP Engine step 10-5 ===");
+//
+//        // 파일 경로 설정, 이전 기록 삭제
+//        String projectPath = System.getProperty("user.dir");
+//        String resourcePath = projectPath + "/src/main/resources/normal_temperature.txt";
+//        Files.deleteIfExists(Path.of(resourcePath));
+//
+//        TimerNode timer = new TimerNode("timer", 1000);
+//        TemperatureSensorNode sensor = new TemperatureSensorNode("sensor", 15.0, 45.0);
+//        ThresholdFilterNode filter = new ThresholdFilterNode("filter", "temperature", 30.0);
+//        AlertNode alerter = new AlertNode("alerter");
+//        LogNode logger = new LogNode("logger");
+//        FileWriterNode fileWriter = new FileWriterNode("fileWriter", resourcePath);
+//
+//        Flow flow = new Flow("finalIntegration");
+//        flow.addNode(timer)
+//                .addNode(sensor)
+//                .addNode(filter)
+//                .addNode(alerter)
+//                .addNode(logger)
+//                .addNode(fileWriter)
+//                .connect("timer", "out", "sensor", "trigger")
+//                .connect("sensor", "out", "filter", "in")
+//                .connect("filter", "alert", "alerter", "in")
+//                .connect("filter", "normal", "logger", "in")
+//                .connect("logger", "out", "fileWriter", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("finalIntegration");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            if (targetPort == sensor.getInputPort("trigger")) {
+//                targetNode = sensor;
+//            } else if (targetPort == filter.getInputPort("in")) {
+//                targetNode = filter;
+//            } else if (targetPort == alerter.getInputPort("in")) {
+//                targetNode = alerter;
+//            } else if (targetPort == logger.getInputPort("in")) {
+//                targetNode = logger;
+//            } else if (targetPort == fileWriter.getInputPort("in")) {
+//                targetNode = fileWriter;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println("시스템 가동 중... (10초)");
+//        Thread.sleep(10000);
+//
+//        System.out.println("10초 경과: 시스템 종료");
+//        engine.shutdown();
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
+
+
+        // MqttSubscriberNode → PrintNode 플로우를 구성하고, 외부에서 mosquitto_pub로 메시지를 발행하면 PrintNode에서 출력되는지 확인하라.
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "mqtt/test" -m '{"user":"jaemin", "msg":"Anywhere is okay!"}'
+//        System.out.println("=== FBP Engine step 2-5 ===");
+//
+//        Map<String, Object> mqttConfig = new HashMap<>();
+//        mqttConfig.put("brokerUrl", "tcp://localhost:1883");
+//        mqttConfig.put("clientId", "jaemin-subscriber");
+//        mqttConfig.put("topic", "mqtt/test");
+//        mqttConfig.put("qos", 1);
+//
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", mqttConfig);
+//        PrintNode printer = new PrintNode("print-node");
+//
+//        Flow flow = new Flow("mqttTestFlow");
+//        flow.addNode(subscriber)
+//                .addNode(printer)
+//                .connect("sub-node", "out", "print-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//
+////        subscriber.connect(); -> 호출하면 안 됨.
+//        engine.startFlow("mqttTestFlow");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            // Printer 노드로 향하는 연결에 워커 할당
+//            if (targetPort == printer.getInputPort("in")) {
+//                targetNode = printer;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println("MQTT 메시지 대기 중...");
+//
+//        Thread.sleep(30000);
+//
+//        System.out.println("테스트 종료");
+//        subscriber.disconnect();
+//        engine.shutdown();
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
 
 
 
-        System.out.println("=== FBP Engine step 10-5 ===");
 
-        // 파일 경로 설정, 이전 기록 삭제
-        String projectPath = System.getProperty("user.dir");
-        String resourcePath = projectPath + "/src/main/resources/normal_temperature.txt";
-        Files.deleteIfExists(Path.of(resourcePath));
 
-        TimerNode timer = new TimerNode("timer", 1000);
-        TemperatureSensorNode sensor = new TemperatureSensorNode("sensor", 15.0, 45.0);
-        ThresholdFilterNode filter = new ThresholdFilterNode("filter", "temperature", 30.0);
-        AlertNode alerter = new AlertNode("alerter");
-        LogNode logger = new LogNode("logger");
-        FileWriterNode fileWriter = new FileWriterNode("fileWriter", resourcePath);
+        // MqttPublisherNode를 사용하여, GeneratorNode가 생성한 메시지를 MQTT Broker에 발행하고, mosquitto_sub로 수신되는지 확인하라.
+        // '''자바 실행 전''' 다른 터미널에서 실행
+        // docker exec -it iot-mosquitto mosquitto_sub -h localhost -t "mqtt/output" -v
+//        System.out.println("=== FBP Engine step 2-6 ===");
+//
+//        GeneratorNode generator = new GeneratorNode("gen-node");
+//
+//        Map<String, Object> mqttConfig = new HashMap<>();
+//        mqttConfig.put("brokerUrl", "tcp://localhost:1883");
+//        mqttConfig.put("clientId", "jaemin-publisher");
+//        mqttConfig.put("topic", "mqtt/output");
+//        mqttConfig.put("qos", 1);
+//        mqttConfig.put("retained", false);
+//
+//        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", mqttConfig);
+//
+//        Flow flow = new Flow("mqttPubFlow");
+//        flow.addNode(generator)
+//                .addNode(publisher)
+//                .connect("gen-node", "out", "pub-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("mqttPubFlow");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            if (conn.getTarget() == publisher.getInputPort("in")) {
+//                Thread worker = createWorker(conn, publisher, "Worker-Publisher");
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println("MQTT 발행 시작");
+//
+//        generator.generate("name", "Jiwon");
+//
+//        Thread.sleep(20000);
+//
+//        System.out.println("테스트 종료");
+//        engine.shutdown(); // 내부에서 publisher.disconnect() 호출됨
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
 
-        Flow flow = new Flow("finalIntegration");
-        flow.addNode(timer)
-                .addNode(sensor)
+
+
+
+        // 양방향 MQTT 플로우를 구성하라.
+        /*
+        [MqttSubscriberNode("sensor/temp")] → [FilterNode(temperature > 30)]
+                                           ↓
+                                    [MqttPublisherNode("alert/temp")]
+         */
+        // 자바 먼저 실행하고, 순서대로 실행
+        // 터미널 A - 감시용
+        // docker exec -it iot-mosquitto mosquitto_sub -h localhost -t "alert/temp" -v
+        // 터미널 B - 전송용 (필터 통과 30도 초과)
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 35.0}'
+        // 터미널 B - 전송용 (필터 차단 30도 이하)
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 20.0}'
+        System.out.println("=== FBP Engine step 2-7 ===");
+
+        Map<String, Object> subconfig = new HashMap<>();
+        subconfig.put("brokerUrl", "tcp://localhost:1883");
+        subconfig.put("clientId", "jaemin-subscriber");
+        subconfig.put("topic", "sensor/temp");
+        subconfig.put("qos", 1);
+
+        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subconfig);
+
+        FilterNode filter = new FilterNode("filter-node", "temperature", 30.0);
+
+        Map<String, Object> pubConfig = new HashMap<>();
+        pubConfig.put("brokerUrl", "tcp://localhost:1883");
+        pubConfig.put("clientId", "jaemin-publisher");
+        pubConfig.put("topic", "alert/temp");
+        pubConfig.put("qos", 1);
+        pubConfig.put("retained", false);
+
+        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
+
+        Flow flow = new Flow("mqttFlow");
+        flow.addNode(subscriber)
                 .addNode(filter)
-                .addNode(alerter)
-                .addNode(logger)
-                .addNode(fileWriter)
-                .connect("timer", "out", "sensor", "trigger")
-                .connect("sensor", "out", "filter", "in")
-                .connect("filter", "alert", "alerter", "in")
-                .connect("filter", "normal", "logger", "in")
-                .connect("logger", "out", "fileWriter", "in");
+                .addNode(publisher)
+                .connect("sub-node", "out", "filter-node", "in")
+                .connect("filter-node", "out", "pub-node", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
-        engine.startFlow("finalIntegration");
+        engine.startFlow("mqttFlow");
 
         List<Thread> workers = new ArrayList<>();
         for (Connection conn : flow.getConnections()) {
             Node targetNode = null;
             InputPort targetPort = conn.getTarget();
 
-            if (targetPort == sensor.getInputPort("trigger")) {
-                targetNode = sensor;
-            } else if (targetPort == filter.getInputPort("in")) {
+            // FilterNode로 향하는 연결 확인
+            if (targetPort == filter.getInputPort("in")) {
                 targetNode = filter;
-            } else if (targetPort == alerter.getInputPort("in")) {
-                targetNode = alerter;
-            } else if (targetPort == logger.getInputPort("in")) {
-                targetNode = logger;
-            } else if (targetPort == fileWriter.getInputPort("in")) {
-                targetNode = fileWriter;
+            }
+            // MqttPublisherNode로 향하는 연결 확인
+            else if (targetPort == publisher.getInputPort("in")) {
+                targetNode = publisher;
             }
 
             if (targetNode != null) {
@@ -1342,17 +1517,17 @@ public class Main {
             }
         }
 
-        System.out.println("시스템 가동 중... (10초)");
-        Thread.sleep(10000);
+        System.out.println("[sensor/temp] -> [Filter(>30)] -> [alert/temp] 가동 중");
 
-        System.out.println("10초 경과: 시스템 종료");
+        Thread.sleep(60000); // 1분간 테스트 유지
+
         engine.shutdown();
         for (Thread worker : workers) {
             worker.interrupt();
         }
     }
 
-    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5, 9-4, 9-5, 9-6, 10-5 에서 쓰기 위해 (반복 코드 줄이려고)
+    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5, 9-4, 9-5, 9-6, 10-5, 2-5, 2-6, 2-7 에서 쓰기 위해 (반복 코드 줄이려고)
     private static Thread createWorker(Connection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
