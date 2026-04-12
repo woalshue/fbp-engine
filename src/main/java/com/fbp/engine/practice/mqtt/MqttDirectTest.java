@@ -1,4 +1,4 @@
-package com.fbp.engine.mqtt;
+package com.fbp.engine.practice.mqtt;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;

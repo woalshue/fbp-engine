@@ -1,4 +1,4 @@
-package com.fbp.engine.echo;
+package com.fbp.engine.practice.echo;
 
 import com.fbp.engine.core.ProtocolNode;
 import com.fbp.engine.message.Message;

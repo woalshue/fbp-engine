@@ -1,4 +1,4 @@
-package com.fbp.engine.echo;
+package com.fbp.engine.practice.echo;
 
 import java.io.BufferedReader;
 import java.io.IOException;

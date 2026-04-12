@@ -1,4 +1,4 @@
-package com.fbp.engine.callback;
+package com.fbp.engine.practice.callback;
 
 public interface MessageListener {
 

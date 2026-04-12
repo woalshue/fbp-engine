@@ -1,4 +1,4 @@
-package com.fbp.engine.callback;
+package com.fbp.engine.practice.callback;
 
 import com.fbp.engine.core.AbstractNode;
 import com.fbp.engine.message.Message;

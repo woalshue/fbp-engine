@@ -4,6 +4,9 @@ import com.fbp.engine.core.*;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.*;
 //import com.fbp.engine.node.GeneratorNode;
+import com.fbp.engine.protocol.ModbusException;
+import com.fbp.engine.protocol.ModbusTcpClient;
+import com.fbp.engine.protocol.ModbusTcpSimulator;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -1464,66 +1467,136 @@ public class Main {
         // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 35.0}'
         // 터미널 B - 전송용 (필터 차단 30도 이하)
         // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 20.0}'
-        System.out.println("=== FBP Engine step 2-7 ===");
+//        System.out.println("=== FBP Engine step 2-7 ===");
+//
+//        Map<String, Object> subconfig = new HashMap<>();
+//        subconfig.put("brokerUrl", "tcp://localhost:1883");
+//        subconfig.put("clientId", "jaemin-subscriber");
+//        subconfig.put("topic", "sensor/temp");
+//        subconfig.put("qos", 1);
+//
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subconfig);
+//
+//        FilterNode filter = new FilterNode("filter-node", "temperature", 30.0);
+//
+//        Map<String, Object> pubConfig = new HashMap<>();
+//        pubConfig.put("brokerUrl", "tcp://localhost:1883");
+//        pubConfig.put("clientId", "jaemin-publisher");
+//        pubConfig.put("topic", "alert/temp");
+//        pubConfig.put("qos", 1);
+//        pubConfig.put("retained", false);
+//
+//        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
+//
+//        Flow flow = new Flow("mqttFlow");
+//        flow.addNode(subscriber)
+//                .addNode(filter)
+//                .addNode(publisher)
+//                .connect("sub-node", "out", "filter-node", "in")
+//                .connect("filter-node", "out", "pub-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("mqttFlow");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            InputPort targetPort = conn.getTarget();
+//
+//            // FilterNode로 향하는 연결 확인
+//            if (targetPort == filter.getInputPort("in")) {
+//                targetNode = filter;
+//            }
+//            // MqttPublisherNode로 향하는 연결 확인
+//            else if (targetPort == publisher.getInputPort("in")) {
+//                targetNode = publisher;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        System.out.println("[sensor/temp] -> [Filter(>30)] -> [alert/temp] 가동 중");
+//
+//        Thread.sleep(60000); // 1분간 테스트 유지
+//
+//        engine.shutdown();
+//        for (Thread worker : workers) {
+//            worker.interrupt();
+//        }
 
-        Map<String, Object> subconfig = new HashMap<>();
-        subconfig.put("brokerUrl", "tcp://localhost:1883");
-        subconfig.put("clientId", "jaemin-subscriber");
-        subconfig.put("topic", "sensor/temp");
-        subconfig.put("qos", 1);
 
-        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subconfig);
 
-        FilterNode filter = new FilterNode("filter-node", "temperature", 30.0);
 
-        Map<String, Object> pubConfig = new HashMap<>();
-        pubConfig.put("brokerUrl", "tcp://localhost:1883");
-        pubConfig.put("clientId", "jaemin-publisher");
-        pubConfig.put("topic", "alert/temp");
-        pubConfig.put("qos", 1);
-        pubConfig.put("retained", false);
+        /*
+        과제 3-5: 과제 3-2의 ModbusTcpClient와 과제 3-4의 ModbusTcpSimulator를 조합하여 독립 테스트 프로그램을 작성하라.
+        시뮬레이터: 포트 5020에서 동작. 레지스터 10개. 초기값: [250, 600, 1, 0, 0, 0, 0, 0, 0, 0]
+        클라이언트: 시뮬레이터에 연결하여 주소 0~2 레지스터 읽기 → 출력 → 주소 2에 값 100 쓰기 → 다시 읽어서 변경 확인
+         */
+        System.out.println("=== FBP Engine step 3-5 ===");
+        int port = 5020;
 
-        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
+        // 시뮬레이터 설정
+        ModbusTcpSimulator simulator = new ModbusTcpSimulator(port, 10);
 
-        Flow flow = new Flow("mqttFlow");
-        flow.addNode(subscriber)
-                .addNode(filter)
-                .addNode(publisher)
-                .connect("sub-node", "out", "filter-node", "in")
-                .connect("filter-node", "out", "pub-node", "in");
+        // 초기값 설정
+        simulator.setRegister(0, 250);
+        simulator.setRegister(1, 600);
+        simulator.setRegister(2, 1);
 
-        FlowEngine engine = new FlowEngine();
-        engine.register(flow);
-        engine.startFlow("mqttFlow");
+        try {
+            // 시뮬레이터 시작
+            simulator.start();
 
-        List<Thread> workers = new ArrayList<>();
-        for (Connection conn : flow.getConnections()) {
-            Node targetNode = null;
-            InputPort targetPort = conn.getTarget();
+            // 시뮬레이터 스레드가 뜰 때까지 잠시 대기
+            Thread.sleep(500);
 
-            // FilterNode로 향하는 연결 확인
-            if (targetPort == filter.getInputPort("in")) {
-                targetNode = filter;
+            // 클라 생성, 연결
+            ModbusTcpClient client = new ModbusTcpClient("localhost", port);
+            client.connect();
+
+            log.info("[Test 1] 초기 레지스터 (0 ~ 2) 읽기 시작");
+            // 주소 0번부터 3개 읽기
+            int[] initialValues = client.readHoldingRegisters(1, 0, 3);
+            log.info("읽기 결과 : {}", Arrays.toString(initialValues));
+
+            // 검증
+            if(initialValues[0] == 250 && initialValues[1] == 600 && initialValues[2] == 1) {
+                log.info("초기 데이터 검증 성공");
             }
-            // MqttPublisherNode로 향하는 연결 확인
-            else if (targetPort == publisher.getInputPort("in")) {
-                targetNode = publisher;
+
+            log.info("[Test 2] 주소 2번에 값 100 쓰기 (FC 06)");
+            client.writeSingleRegister(1, 2, 100);
+            log.info("쓰기 완료");
+
+            log.info("[Test 3] 쓰기 이후 다시 읽어서 변경 확인");
+            int[] afterValues = client.readHoldingRegisters(1, 0, 3);
+            log.info("다시 읽기 결과 : {}", Arrays.toString(afterValues));
+
+            // 검증
+            if(afterValues[2] == 100) {
+                log.info("데이터 쓰기 및 변경 확인 성공");
             }
 
-            if (targetNode != null) {
-                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
-                worker.start();
-                workers.add(worker);
+            // 예외 처리 테스트 (존재하지 않는 주소 접근)
+            log.info("[Test 4] 에러 응답 테스트 (없는 주소 15번 읽기)");
+            try {
+                client.readHoldingRegisters(1, 15, 1); // 주소 15번부터 1개 읽기
+            } catch (ModbusException e) {
+                log.info("예상된 에러 발생 : {}", e.getMessage());
             }
-        }
 
-        System.out.println("[sensor/temp] -> [Filter(>30)] -> [alert/temp] 가동 중");
-
-        Thread.sleep(60000); // 1분간 테스트 유지
-
-        engine.shutdown();
-        for (Thread worker : workers) {
-            worker.interrupt();
+            // 종료
+            client.disconnect();
+            simulator.start();
+            log.info("테스트 종료, 자원 해제 완료");
+        } catch (Exception e) {
+            String errorMsg = Objects.nonNull(e.getMessage()) ? e.getMessage() : e.getClass().getSimpleName();
+            log.error("[Main] 테스트 중 예상치 못한 오류 발생 : {}", errorMsg);
         }
     }
 

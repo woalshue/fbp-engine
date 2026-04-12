@@ -94,6 +94,58 @@ class MqttPublisherNodeTest {
         subscriber.close();
     }
 
+    @Test
+    @Tag("integration")
+    @DisplayName("동적 토픽")
+    void dynamicTopicTest() throws Exception {
+        // 메시지에 "topic" 키가 있으면 해당 토픽으로 발행됨
+
+        // 현재 MqttPublisherNode의 onProcess()는 자신의 config 토픽 우선인 로직이라서, 자신의 config에 topic이 있으면 메시지의 topic 키를 무시함
+        // 그래서 config에 topic이 없는 별도의 publisher로 테스트했음
+        // 구현 요구사항에 모순이 있어서 그렇게 구현함
+
+        // config에 topic이 없는 publisher 별도 생성
+        Map<String, Object> noTopicConfig = new HashMap<>();
+        noTopicConfig.put("brokerUrl", "tcp://localhost:1883");
+        noTopicConfig.put("clientId", "test-publisher-no-topic");
+        noTopicConfig.put("qos", 1);
+        noTopicConfig.put("retained", false);
+
+        MqttPublisherNode noTopicPublisher = new MqttPublisherNode("pub-no-topic", noTopicConfig);
+        noTopicPublisher.initialize();
+
+        List<String> received = new CopyOnWriteArrayList<>();
+        MqttClient subscriber = createSubscriber("dynamic/topic", received);
+
+        // 메시지에 topic 키 포함
+        Message message = new Message(new HashMap<>(Map.of(
+                "temperature", 35.0,
+                "topic", "dynamic/topic"
+        )));
+        noTopicPublisher.process(message);
+
+        Thread.sleep(1000);
+
+        // dynamic/topic 으로 메시지가 수신돼야함
+        assertFalse(received.isEmpty());
+
+        subscriber.disconnect();
+        subscriber.close();
+        noTopicPublisher.shutdown();
+    }
+
+    @Test
+    @Tag("integration")
+    @DisplayName("shutdown 후 연결 해제")
+    void connectReleaseAfterShutdownTest() {
+        // shutdown() 후 isConnected()가 false
+        this.publisher.initialize();
+        assertTrue(this.publisher.isConnected());
+
+        this.publisher.shutdown();
+        assertFalse(this.publisher.isConnected());
+    }
+
     // 헬퍼 메서드
     private MqttClient createSubscriber(String topic, List<String> received) throws Exception {
         MqttClient subscriber = new MqttClient(
@@ -114,12 +166,4 @@ class MqttPublisherNodeTest {
 
         return subscriber;
     }
-
 }
-/*
-통합 테스트 (Broker 필요 — @Tag("integration"))
-# 	테스트명 	검증 내용
-5 	메시지 발행 	FBP Message를 process()로 보내면 Broker에서 수신됨 (별도 subscriber로 확인)
-6 	동적 토픽 	메시지에 "topic" 키가 있으면 해당 토픽으로 발행됨
-7 	shutdown 후 연결 해제 	shutdown() 후 isConnected()가 false
- */
