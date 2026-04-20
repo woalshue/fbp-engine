@@ -113,6 +113,3 @@ public class ModbusWriterNode extends ProtocolNode {
         }
     }
 }
-
-// step 3-7 ModbusWriterNode 구현까지 함.
-// step 3-8 플로우 구성부터 하면 됨
