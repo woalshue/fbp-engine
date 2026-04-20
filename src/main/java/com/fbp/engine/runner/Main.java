@@ -1537,66 +1537,159 @@ public class Main {
         시뮬레이터: 포트 5020에서 동작. 레지스터 10개. 초기값: [250, 600, 1, 0, 0, 0, 0, 0, 0, 0]
         클라이언트: 시뮬레이터에 연결하여 주소 0~2 레지스터 읽기 → 출력 → 주소 2에 값 100 쓰기 → 다시 읽어서 변경 확인
          */
-        System.out.println("=== FBP Engine step 3-5 ===");
-        int port = 5020;
+//        System.out.println("=== FBP Engine step 3-5 ===");
+//        int port = 5020;
+//
+//        // 시뮬레이터 설정
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(port, 10);
+//
+//        // 초기값 설정
+//        simulator.setRegister(0, 250);
+//        simulator.setRegister(1, 600);
+//        simulator.setRegister(2, 1);
+//
+//        try {
+//            // 시뮬레이터 시작
+//            simulator.start();
+//
+//            // 시뮬레이터 스레드가 뜰 때까지 잠시 대기
+//            Thread.sleep(500);
+//
+//            // 클라 생성, 연결
+//            ModbusTcpClient client = new ModbusTcpClient("localhost", port);
+//            client.connect();
+//
+//            log.info("[Test 1] 초기 레지스터 (0 ~ 2) 읽기 시작");
+//            // 주소 0번부터 3개 읽기
+//            int[] initialValues = client.readHoldingRegisters(1, 0, 3);
+//            log.info("읽기 결과 : {}", Arrays.toString(initialValues));
+//
+//            // 검증
+//            if(initialValues[0] == 250 && initialValues[1] == 600 && initialValues[2] == 1) {
+//                log.info("초기 데이터 검증 성공");
+//            }
+//
+//            log.info("[Test 2] 주소 2번에 값 100 쓰기 (FC 06)");
+//            client.writeSingleRegister(1, 2, 100);
+//            log.info("쓰기 완료");
+//
+//            log.info("[Test 3] 쓰기 이후 다시 읽어서 변경 확인");
+//            int[] afterValues = client.readHoldingRegisters(1, 0, 3);
+//            log.info("다시 읽기 결과 : {}", Arrays.toString(afterValues));
+//
+//            // 검증
+//            if(afterValues[2] == 100) {
+//                log.info("데이터 쓰기 및 변경 확인 성공");
+//            }
+//
+//            // 예외 처리 테스트 (존재하지 않는 주소 접근)
+//            log.info("[Test 4] 에러 응답 테스트 (없는 주소 15번 읽기)");
+//            try {
+//                client.readHoldingRegisters(1, 15, 1); // 주소 15번부터 1개 읽기
+//            } catch (ModbusException e) {
+//                log.info("예상된 에러 발생 : {}", e.getMessage());
+//            }
+//
+//            // 종료
+//            client.disconnect();
+//            simulator.start();
+//            log.info("테스트 종료, 자원 해제 완료");
+//        } catch (Exception e) {
+//            String errorMsg = Objects.nonNull(e.getMessage()) ? e.getMessage() : e.getClass().getSimpleName();
+//            log.error("[Main] 테스트 중 예상치 못한 오류 발생 : {}", errorMsg);
+//        }
 
-        // 시뮬레이터 설정
-        ModbusTcpSimulator simulator = new ModbusTcpSimulator(port, 10);
 
-        // 초기값 설정
-        simulator.setRegister(0, 250);
-        simulator.setRegister(1, 600);
-        simulator.setRegister(2, 1);
 
-        try {
-            // 시뮬레이터 시작
-            simulator.start();
 
-            // 시뮬레이터 스레드가 뜰 때까지 잠시 대기
-            Thread.sleep(500);
 
-            // 클라 생성, 연결
-            ModbusTcpClient client = new ModbusTcpClient("localhost", port);
-            client.connect();
+        // 과제 3-8: TimerNode → ModbusReaderNode → PrintNode 플로우를 구성하고, 시뮬레이터에서 레지스터 값을 주기적으로 읽어 출력하라.
+        System.out.println("=== FBP Engine step 3-8 ===");
 
-            log.info("[Test 1] 초기 레지스터 (0 ~ 2) 읽기 시작");
-            // 주소 0번부터 3개 읽기
-            int[] initialValues = client.readHoldingRegisters(1, 0, 3);
-            log.info("읽기 결과 : {}", Arrays.toString(initialValues));
+        // 시뮬레이터
+        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+        simulator.setRegister(0, 250); // 온도 25.0
+        simulator.setRegister(1, 600); // 습도 60.0
+        simulator.setRegister(2, 1); // 상태
+        simulator.start();
 
-            // 검증
-            if(initialValues[0] == 250 && initialValues[1] == 600 && initialValues[2] == 1) {
-                log.info("초기 데이터 검증 성공");
+        // 타이머
+        TimerNode timer = new TimerNode("timer-node", 2000); // 2초마다 트리거
+
+        // ModbusReaderNode 컨피그
+        Map<String, Object> readerConfig = new HashMap<>();
+        readerConfig.put("host", "localhost");
+        readerConfig.put("port", 5020);
+        readerConfig.put("slaveId", 1);
+        readerConfig.put("startAddress", 0);
+        readerConfig.put("count", 3);
+
+        // registerMapping
+        // 온도
+        Map<String, Object> tempMapping = new HashMap<>();
+        tempMapping.put("name", "temperature");
+        tempMapping.put("scale", 0.1);
+
+        // 습도
+        Map<String, Object> humidityMapping = new HashMap<>();
+        humidityMapping.put("name", "humidity");
+        humidityMapping.put("scale", 0.1);
+
+        // 상태
+        Map<String, Object> statusMapping = new HashMap<>();
+        statusMapping.put("name", "status");
+
+        // registerMapping 에다가 인덱스 주소와 함께 각각의 매핑들 넣어줌
+        Map<String, Object> registerMapping = new HashMap<>();
+        registerMapping.put("0", tempMapping);
+        registerMapping.put("1", humidityMapping);
+        registerMapping.put("2", statusMapping);
+
+        // readerConfig에 registerMapping 넣어줌
+        readerConfig.put("registerMapping", registerMapping);
+
+        ModbusReaderNode reader = new ModbusReaderNode("reader-node", readerConfig);
+        PrintNode printer = new PrintNode("print-node");
+
+        // 플로우
+        Flow flow = new Flow("modbusFlow")
+                .addNode(timer)
+                .addNode(reader)
+                .addNode(printer)
+                .connect("timer-node", "out", "reader-node", "trigger")
+                .connect("reader-node", "out", "print-node", "in");
+
+        FlowEngine engine = new FlowEngine();
+        engine.register(flow);
+        engine.startFlow("modbusFlow");
+
+        // 워커스레드
+        List<Thread> workers = new ArrayList<>();
+        for(Connection conn : flow.getConnections()) {
+            InputPort targetPort = conn.getTarget();
+            Node targetNode = null;
+
+            if(targetPort.equals(reader.getInputPort("trigger"))) {
+                targetNode = reader;
+            } else if(targetPort.equals(printer.getInputPort("in"))) {
+                targetNode = printer;
             }
 
-            log.info("[Test 2] 주소 2번에 값 100 쓰기 (FC 06)");
-            client.writeSingleRegister(1, 2, 100);
-            log.info("쓰기 완료");
-
-            log.info("[Test 3] 쓰기 이후 다시 읽어서 변경 확인");
-            int[] afterValues = client.readHoldingRegisters(1, 0, 3);
-            log.info("다시 읽기 결과 : {}", Arrays.toString(afterValues));
-
-            // 검증
-            if(afterValues[2] == 100) {
-                log.info("데이터 쓰기 및 변경 확인 성공");
+            if(Objects.nonNull(targetNode)) {
+                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+                worker.start();
+                workers.add(worker);
             }
+        }
 
-            // 예외 처리 테스트 (존재하지 않는 주소 접근)
-            log.info("[Test 4] 에러 응답 테스트 (없는 주소 15번 읽기)");
-            try {
-                client.readHoldingRegisters(1, 15, 1); // 주소 15번부터 1개 읽기
-            } catch (ModbusException e) {
-                log.info("예상된 에러 발생 : {}", e.getMessage());
-            }
+        log.info("시뮬레이터 시작 (2초 간격)");
+        Thread.sleep(10000); // 10초 동작
 
-            // 종료
-            client.disconnect();
-            simulator.start();
-            log.info("테스트 종료, 자원 해제 완료");
-        } catch (Exception e) {
-            String errorMsg = Objects.nonNull(e.getMessage()) ? e.getMessage() : e.getClass().getSimpleName();
-            log.error("[Main] 테스트 중 예상치 못한 오류 발생 : {}", errorMsg);
+        log.info("종료");
+        engine.shutdown();
+        simulator.start();
+        for(Thread worker : workers) {
+            worker.interrupt();
         }
     }
 

@@ -117,7 +117,7 @@ public class ModbusReaderNode extends ProtocolNode {
 
         } catch (IOException e) {
 
-            // ④ IOException 발생 시 에러 메시지를 send("error", errorMsg) (예: 네트웍 끊김 등 물리적 통신 에러0
+            // ④ IOException 발생 시 에러 메시지를 send("error", errorMsg) (예: 네트웍 끊김 등 물리적 통신 에러)
             log.error("[{}] IO 에러 : {}", getId(), e.getMessage());
             send("error", this.buildErrorMessage(e.getMessage(), "IOException"));
 
