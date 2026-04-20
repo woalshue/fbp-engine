@@ -7,6 +7,7 @@ import com.fbp.engine.node.*;
 import com.fbp.engine.protocol.ModbusException;
 import com.fbp.engine.protocol.ModbusTcpClient;
 import com.fbp.engine.protocol.ModbusTcpSimulator;
+import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -1703,93 +1704,212 @@ public class Main {
         WriterNode는 제어 레지스터(주소 2)에 알림 코드(1)를 기록
         시뮬레이터에서 주소 2의 값이 변경되었는지 getRegister(2)로 확인
          */
-        System.out.println("=== FBP Engine step 3-9 ===");
+//        System.out.println("=== FBP Engine step 3-9 ===");
+//
+//        // 시뮬레이터
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+//        simulator.setRegister(0, 350); // 온도 35.0 -> 임계값 초과
+//        simulator.setRegister(2, 0); // 제어 레지스터 초기값 0
+//        simulator.start();
+//
+//        // ModbusReaderNode
+//        Map<String, Object> readerConfig = new HashMap<>();
+//        readerConfig.put("host", "localhost");
+//        readerConfig.put("port", 5020);
+//        readerConfig.put("slaveId", 1);
+//        readerConfig.put("startAddress", 0);
+//        readerConfig.put("count", 1); // 읽을 레지스터 개수 -> 온도 레지스터 하나만 읽으면 되므로
+//
+//        Map<String, Object> tempMapping = new HashMap<>();
+//        tempMapping.put("name", "temperature");
+//        tempMapping.put("scale", 0.1);
+//
+//        Map<String, Object> registerMapping = new HashMap<>();
+//        registerMapping.put("0", tempMapping);
+//
+//        readerConfig.put("registerMapping", registerMapping);
+//
+//        ModbusReaderNode reader = new ModbusReaderNode("reader-node", readerConfig);
+//
+//        // ThresholdFilterNode -> 30.0 초과 시 alert
+//        ThresholdFilterNode filter = new ThresholdFilterNode("filter-node", "temperature", 30.0);
+//
+//        // ModbusWriterNode -> 주소 2에 알림 코드(1) 기록
+//        Map<String, Object> writerConfig = new HashMap<>();
+//        writerConfig.put("host", "localhost");
+//        writerConfig.put("port", 5020);
+//        writerConfig.put("slaveId", 1);
+//        writerConfig.put("registerAddress", 2); // 주소 2에 기록
+//        writerConfig.put("valueField", "temperature"); // valueFiled를 "temperature"로 설정하고 스케일로 변환
+//        writerConfig.put("scale", 10.0); // 35.0 * 10 = 350 -> 레지스터에 350 기록
+//
+//        ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
+//
+//        // Timer -> 2초마다 트리거
+//        TimerNode timer = new TimerNode("timer-node", 2000);
+//
+//        // 플로우
+//        Flow flow = new Flow("thresholdFlow");
+//        flow.addNode(timer)
+//                .addNode(reader)
+//                .addNode(filter)
+//                .addNode(writer)
+//                .connect("timer-node", "out", "reader-node", "trigger")
+//                .connect("reader-node", "out", "filter-node", "in")
+//                .connect("filter-node", "alert", "writer-node", "in");
+//        // normal 포트는 연결 안 함. 임계값 이하면 그냥 버림
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("thresholdFlow");
+//
+//        // 워커
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            InputPort targetPort = conn.getTarget();
+//            Node targetNode = null;
+//
+//            if (targetPort == reader.getInputPort("trigger")) {
+//                targetNode = reader;
+//            } else if (targetPort == filter.getInputPort("in")) {
+//                targetNode = filter;
+//            } else if (targetPort == writer.getInputPort("in")) {
+//                targetNode = writer;
+//            }
+//
+//            if (targetNode != null) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        log.info("온도 모니터링 시작 (임계값 30.0도)");
+//        log.info("초기 레지스터[2] = {}", simulator.getRegister(2));
+//
+//        Thread.sleep(6000); // 6초 동작 -> 약 3회 풀링
+//
+//        int controlRegister = simulator.getRegister(2);
+//        log.info("최종 레지스터[2] = {}", controlRegister);
+//
+//        engine.shutdown();
+//        simulator.stop();
+//        for(Thread worker : workers) {
+//            worker.interrupt();
+//        }
+
+
+
+
+
+
+        // 과제 4-4: 4.4절의 통합 플로우를 구현하고, MQTT Broker와 MODBUS 시뮬레이터를 사용하여 End-to-End 동작을 확인하라.
+        // 시나리오: 센서 데이터 수집 -> 규칙 평가 -> 장비 제어 + 알림
+        // [MqttSubscriberNode]          ← MQTT Broker에서 센서 데이터 수신
+        //        ↓
+        // [RuleNode: temperature > 30]  ← 규칙 평가
+        //    ↓match              ↓mismatch
+        // [MqttPublisherNode]    [LogNode]
+        //    (알림 발행)            (정상 기록)
+        //    ↓
+        // [ModbusWriterNode]     ← MODBUS 장비에 제어 명령 전송
+        //    (팬 가동 명령)
+
+        // 이 플로우가 동작하면:
+        // 센서가 MQTT로 온도 데이터를 발행
+        // MqttSubscriberNode가 수신하여 FBP 메시지로 변환
+        // RuleNode가 30도 초과 여부를 판단
+        // 초과 시: MQTT로 알림 발행 + MODBUS로 팬 가동 명령
+        // 정상 시: 로그 기록
+        System.out.println("=== FBP Engine step 4-4 ===");
 
         // 시뮬레이터
         ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
-        simulator.setRegister(0, 350); // 온도 35.0 -> 임계값 초과
-        simulator.setRegister(2, 0); // 제어 레지스터 초기값 0
+        simulator.setRegister(0, 0); // 팬 제어 레지스터 초기값
         simulator.start();
 
-        // ModbusReaderNode
-        Map<String, Object> readerConfig = new HashMap<>();
-        readerConfig.put("host", "localhost");
-        readerConfig.put("port", 5020);
-        readerConfig.put("slaveId", 1);
-        readerConfig.put("startAddress", 0);
-        readerConfig.put("count", 1); // 읽을 레지스터 개수 -> 온도 레지스터 하나만 읽으면 되므로
+        // MqttSubscriberNode
+        Map<String, Object> subConfig = new HashMap<>();
+        subConfig.put("brokerUrl", "tcp://localhost:1883");
+        subConfig.put("clientId", "subscriber");
+        subConfig.put("topic", "sensor/temp");
+        subConfig.put("qos", 1);
+        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
 
-        Map<String, Object> tempMapping = new HashMap<>();
-        tempMapping.put("name", "temperature");
-        tempMapping.put("scale", 0.1);
+        // RuleNode (temperature > 30)
+        RuleNode rule = new RuleNode("rule-node", "temperature > 30.0");
 
-        Map<String, Object> registerMapping = new HashMap<>();
-        registerMapping.put("0", tempMapping);
+        // MqttPublisherNode (알림 발행)
+        Map<String, Object> pubConfig = new HashMap<>();
+        pubConfig.put("brokerUrl", "tcp://localhost:1883");
+        pubConfig.put("clientId", "publisher");
+        pubConfig.put("topic", "alert/temp");
+        pubConfig.put("qos", 1);
+        pubConfig.put("retained", false);
+        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
 
-        readerConfig.put("registerMapping", registerMapping);
+        // LogNode (정상 온도 기록)
+        LogNode logger = new LogNode("log-node");
 
-        ModbusReaderNode reader = new ModbusReaderNode("reader-node", readerConfig);
-
-        // ThresholdFilterNode -> 30.0 초과 시 alert
-        ThresholdFilterNode filter = new ThresholdFilterNode("filter-node", "temperature", 30.0);
-
-        // ModbusWriterNode -> 주소 2에 알림 코드(1) 기록
+        // ModbusWriterNode (팬 가동 명령)
         Map<String, Object> writerConfig = new HashMap<>();
         writerConfig.put("host", "localhost");
         writerConfig.put("port", 5020);
         writerConfig.put("slaveId", 1);
-        writerConfig.put("registerAddress", 2); // 주소 2에 기록
-        writerConfig.put("valueField", "temperature"); // valueFiled를 "temperature"로 설정하고 스케일로 변환
-        writerConfig.put("scale", 10.0); // 35.0 * 10 = 350 -> 레지스터에 350 기록
-
+        writerConfig.put("registerAddress", 0);
+        writerConfig.put("valueField", "temperature");
+        writerConfig.put("scale", 10.0);
         ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
 
-        // Timer -> 2초마다 트리거
-        TimerNode timer = new TimerNode("timer-node", 2000);
-
-        // 플로우
-        Flow flow = new Flow("thresholdFlow");
-        flow.addNode(timer)
-                .addNode(reader)
-                .addNode(filter)
+        Flow flow = new Flow("integratedFlow");
+        flow.addNode(subscriber)
+                .addNode(rule)
+                .addNode(publisher)
                 .addNode(writer)
-                .connect("timer-node", "out", "reader-node", "trigger")
-                .connect("reader-node", "out", "filter-node", "in")
-                .connect("filter-node", "alert", "writer-node", "in");
-        // normal 포트는 연결 안 함. 임계값 이하면 그냥 버림
+                .addNode(logger)
+                .connect("sub-node", "out", "rule-node", "in")
+                .connect("rule-node", "match", "pub-node", "in")
+                .connect("rule-node", "match", "writer-node", "in") // match에서 pub이랑 writer 둘 다 연결 (병렬)
+                .connect("rule-node", "mismatch", "log-node", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
-        engine.startFlow("thresholdFlow");
+        engine.startFlow("integratedFlow");
 
-        // 워커
+        // 워커스레드
         List<Thread> workers = new ArrayList<>();
-        for (Connection conn : flow.getConnections()) {
+        for(Connection conn : flow.getConnections()) {
+
             InputPort targetPort = conn.getTarget();
             Node targetNode = null;
 
-            if (targetPort == reader.getInputPort("trigger")) {
-                targetNode = reader;
-            } else if (targetPort == filter.getInputPort("in")) {
-                targetNode = filter;
-            } else if (targetPort == writer.getInputPort("in")) {
+            if(targetPort.equals(rule.getInputPort("in"))) {
+                targetNode = rule;
+            } else if(targetPort.equals(publisher.getInputPort("in"))) {
+                targetNode = publisher;
+            } else if(targetPort.equals(writer.getInputPort("in"))) {
                 targetNode = writer;
+            } else if(targetPort.equals(logger.getInputPort("in"))) {
+                targetNode = logger;
             }
 
-            if (targetNode != null) {
+            if(Objects.nonNull(targetNode)) {
                 Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
                 worker.start();
                 workers.add(worker);
             }
         }
 
-        log.info("온도 모니터링 시작 (임계값 30.0도)");
-        log.info("초기 레지스터[2] = {}", simulator.getRegister(2));
+        log.info("플로우 가동 중 ... Mosquitto_pub으로 메시지를 발행하세요.");
+        log.info("초기 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
 
-        Thread.sleep(6000); // 6초 동작 -> 약 3회 풀링
+        // 테스트용 발행 명령:
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 35.0}'
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 25.0}'
 
-        int controlRegister = simulator.getRegister(2);
-        log.info("최종 레지스터[2] = {}", controlRegister);
+        Thread.sleep(30000);
+
+        log.info("최종 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
 
         engine.shutdown();
         simulator.stop();
@@ -1798,7 +1918,6 @@ public class Main {
         }
     }
 
-    // 6-5, 7-2, 7-3, 8-2, 8-3, 8-4, 8-5, 9-4, 9-5, 9-6, 10-5, 2-5, 2-6, 2-7 에서 쓰기 위해 (반복 코드 줄이려고)
     private static Thread createWorker(Connection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
