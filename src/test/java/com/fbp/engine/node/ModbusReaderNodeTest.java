@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @Slf4j
 class ModbusReaderNodeTest {
 
-    private static final int TEST_PORT = 5022;
+    private static final int TEST_PORT = 5024;
     private ModbusTcpSimulator simulator;
 
     @BeforeEach

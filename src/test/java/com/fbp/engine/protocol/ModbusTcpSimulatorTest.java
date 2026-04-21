@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ModbusTcpSimulatorTest {
 
-    private static final int TEST_PORT = 5021;
+    private static final int TEST_PORT = 5025;
     private ModbusTcpSimulator simulator;
 
     @BeforeEach
