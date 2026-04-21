@@ -1,11 +1,13 @@
 package com.fbp.engine.core;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,6 +50,16 @@ class ProtocolNodeTest {
         this.config.put("maxRetires", 3);
 
         this.protocolNode = new TestProtocolNode("testNode", config);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (Objects.nonNull(this.protocolNode)) {
+            this.protocolNode.disconnect();
+            this.protocolNode.shutdown();
+        }
+
+        Thread.sleep(100);
     }
 
     @Test
@@ -128,6 +140,13 @@ class ProtocolNodeTest {
         // 모든 재시도가 끝날때까지 최대 1초 대기 (100Ms * 3번 = 약 300ms)
         boolean allCallsCompleted = latch.await(1000, TimeUnit.MILLISECONDS);
         long duration = System.currentTimeMillis() - startTime;
+
+        // 강제 연결 해제 시나리오 실행
+        // 상태가 ERROR가 될 때까지 잠시 대기
+        for(int i=0; i<10; i++) {
+            if(reconnectNode.getConnectionState() == ProtocolNode.ConnectionState.ERROR) break;
+            Thread.sleep(100);
+        }
 
         // 시간 간격 -> 100ms씩 최소 3번 쉬었으니까 300ms보단 더 걸려야 함
         assertTrue(duration >= 300);

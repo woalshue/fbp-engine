@@ -32,7 +32,7 @@ class RuleNodeTest {
 
         rule.process(new Message(new HashMap<>(Map.of("temperature", 35.0))));
 
-        Thread.sleep(200); // 워커가 처리할 시간 줌
+        Thread.sleep(500); // 워커가 처리할 시간 줌
 
         assertEquals(1, this.matchCollector.getCollected().size());
         assertTrue(this.mismatchCollector.getCollected().isEmpty());
@@ -40,11 +40,13 @@ class RuleNodeTest {
 
     @Test
     @DisplayName("조건 불만족 → mismatch")
-    void conditionUnsatisfyMismatchTest() {
+    void conditionUnsatisfyMismatchTest() throws Exception {
         RuleNode rule = new RuleNode("rule", msg -> (Double) msg.get("temperature") > 30.0);
         this.connectPorts(rule);
 
         rule.process(new Message(new HashMap<>(Map.of("temperature", 25.0))));
+
+        Thread.sleep(500); // 워커가 처리할 시간 줌
 
         assertTrue(this.matchCollector.getCollected().isEmpty());
         assertEquals(1, this.mismatchCollector.getCollected().size());
@@ -73,7 +75,7 @@ class RuleNodeTest {
             rule.process(new Message(new HashMap<>(Map.of("humidity", 60.0))));
         });
 
-        Thread.sleep(200);
+        Thread.sleep(500);
 
         // 필드 없으면 미스매치로
         assertEquals(1, this.mismatchCollector.getCollected().size());
@@ -92,7 +94,7 @@ class RuleNodeTest {
         rule.process(new Message(new HashMap<>(Map.of("temperature", 20.0))));
         rule.process(new Message(new HashMap<>(Map.of("temperature", 31.8))));
 
-        Thread.sleep(200);
+        Thread.sleep(500);
 
         assertEquals(3, this.matchCollector.getCollected().size());
         assertEquals(2, this.mismatchCollector.getCollected().size());

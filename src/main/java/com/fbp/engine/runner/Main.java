@@ -9,10 +9,15 @@ import com.fbp.engine.protocol.ModbusTcpClient;
 import com.fbp.engine.protocol.ModbusTcpSimulator;
 import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
+import org.eclipse.paho.mqttv5.client.MqttClient;
+import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
+import org.eclipse.paho.mqttv5.client.persist.MemoryPersistence;
+import org.eclipse.paho.mqttv5.common.MqttMessage;
 
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 // main 메서드에서 Message를 생성하고, PrintNode로 처리하는 코드를 작성하여 동작을 확인
 @Slf4j
@@ -1821,100 +1826,557 @@ public class Main {
         // RuleNode가 30도 초과 여부를 판단
         // 초과 시: MQTT로 알림 발행 + MODBUS로 팬 가동 명령
         // 정상 시: 로그 기록
-        System.out.println("=== FBP Engine step 4-4 ===");
+//        System.out.println("=== FBP Engine step 4-4 ===");
+//
+//        // 시뮬레이터
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+//        simulator.setRegister(0, 0); // 팬 제어 레지스터 초기값
+//        simulator.start();
+//
+//        // MqttSubscriberNode
+//        Map<String, Object> subConfig = new HashMap<>();
+//        subConfig.put("brokerUrl", "tcp://localhost:1883");
+//        subConfig.put("clientId", "subscriber");
+//        subConfig.put("topic", "sensor/temp");
+//        subConfig.put("qos", 1);
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+//
+//        // RuleNode (temperature > 30)
+//        RuleNode rule = new RuleNode("rule-node", "temperature > 30.0");
+//
+//        // MqttPublisherNode (알림 발행)
+//        Map<String, Object> pubConfig = new HashMap<>();
+//        pubConfig.put("brokerUrl", "tcp://localhost:1883");
+//        pubConfig.put("clientId", "publisher");
+//        pubConfig.put("topic", "alert/temp");
+//        pubConfig.put("qos", 1);
+//        pubConfig.put("retained", false);
+//        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
+//
+//        // LogNode (정상 온도 기록)
+//        LogNode logger = new LogNode("log-node");
+//
+//        // ModbusWriterNode (팬 가동 명령)
+//        Map<String, Object> writerConfig = new HashMap<>();
+//        writerConfig.put("host", "localhost");
+//        writerConfig.put("port", 5020);
+//        writerConfig.put("slaveId", 1);
+//        writerConfig.put("registerAddress", 0);
+//        writerConfig.put("valueField", "temperature");
+//        writerConfig.put("scale", 10.0);
+//        ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
+//
+//        Flow flow = new Flow("integratedFlow");
+//        flow.addNode(subscriber)
+//                .addNode(rule)
+//                .addNode(publisher)
+//                .addNode(writer)
+//                .addNode(logger)
+//                .connect("sub-node", "out", "rule-node", "in")
+//                .connect("rule-node", "match", "pub-node", "in")
+//                .connect("rule-node", "match", "writer-node", "in") // match에서 pub이랑 writer 둘 다 연결 (병렬)
+//                .connect("rule-node", "mismatch", "log-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("integratedFlow");
+//
+//        // 워커스레드
+//        List<Thread> workers = new ArrayList<>();
+//        for(Connection conn : flow.getConnections()) {
+//
+//            InputPort targetPort = conn.getTarget();
+//            Node targetNode = null;
+//
+//            if(targetPort.equals(rule.getInputPort("in"))) {
+//                targetNode = rule;
+//            } else if(targetPort.equals(publisher.getInputPort("in"))) {
+//                targetNode = publisher;
+//            } else if(targetPort.equals(writer.getInputPort("in"))) {
+//                targetNode = writer;
+//            } else if(targetPort.equals(logger.getInputPort("in"))) {
+//                targetNode = logger;
+//            }
+//
+//            if(Objects.nonNull(targetNode)) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        log.info("플로우 가동 중 ... Mosquitto_pub으로 메시지를 발행하세요.");
+//        log.info("초기 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
+//
+//        // 테스트용 발행 명령:
+//        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 35.0}'
+//        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 25.0}'
+//
+//        Thread.sleep(30000);
+//
+//        log.info("최종 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
+//
+//        engine.shutdown();
+//        simulator.stop();
+//        for(Thread worker : workers) {
+//            worker.interrupt();
+//        }
 
-        // 시뮬레이터
-        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
-        simulator.setRegister(0, 0); // 팬 제어 레지스터 초기값
-        simulator.start();
 
-        // MqttSubscriberNode
-        Map<String, Object> subConfig = new HashMap<>();
-        subConfig.put("brokerUrl", "tcp://localhost:1883");
-        subConfig.put("clientId", "subscriber");
-        subConfig.put("topic", "sensor/temp");
-        subConfig.put("qos", 1);
-        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
 
-        // RuleNode (temperature > 30)
-        RuleNode rule = new RuleNode("rule-node", "temperature > 30.0");
 
-        // MqttPublisherNode (알림 발행)
-        Map<String, Object> pubConfig = new HashMap<>();
-        pubConfig.put("brokerUrl", "tcp://localhost:1883");
-        pubConfig.put("clientId", "publisher");
-        pubConfig.put("topic", "alert/temp");
-        pubConfig.put("qos", 1);
-        pubConfig.put("retained", false);
-        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
 
-        // LogNode (정상 온도 기록)
-        LogNode logger = new LogNode("log-node");
+        // 시나리오 1: MQTT → Rule → MQTT (순수 MQTT)
+        // Mosquitto_pub로 sensor/temp에 {"value": 35.0} 발행
+        // MqttSubscriberNode가 수신
+        // RuleNode(value > 30)가 match로 분기
+        // MqttPublisherNode가 alert/temp에 발행
+        // Mosquitto_sub로 알림 수신 확인
 
-        // ModbusWriterNode (팬 가동 명령)
-        Map<String, Object> writerConfig = new HashMap<>();
-        writerConfig.put("host", "localhost");
-        writerConfig.put("port", 5020);
-        writerConfig.put("slaveId", 1);
-        writerConfig.put("registerAddress", 0);
-        writerConfig.put("valueField", "temperature");
-        writerConfig.put("scale", 10.0);
-        ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
+        // 구독 (별도 터미널)
+        // docker exec -it iot-mosquitto mosquitto_sub -h localhost -t "alert/temp" -v
 
-        Flow flow = new Flow("integratedFlow");
-        flow.addNode(subscriber)
-                .addNode(rule)
-                .addNode(publisher)
-                .addNode(writer)
-                .addNode(logger)
-                .connect("sub-node", "out", "rule-node", "in")
-                .connect("rule-node", "match", "pub-node", "in")
-                .connect("rule-node", "match", "writer-node", "in") // match에서 pub이랑 writer 둘 다 연결 (병렬)
-                .connect("rule-node", "mismatch", "log-node", "in");
+        // 임계값 초과 (match → alert/temp 발행)
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"value": 35.0}'
 
-        FlowEngine engine = new FlowEngine();
-        engine.register(flow);
-        engine.startFlow("integratedFlow");
+        // 임계값 이하 (mismatch → log)
+        // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"value": 25.0}'
+//        System.out.println("=== FBP Engine step 5-1 (5.3절 시나리오 1) ===");
+//
+//        // MqttSubscriberNode
+//        Map<String, Object> subConfig = new HashMap<>();
+//        subConfig.put("brokerUrl", "tcp://localhost:1883");
+//        subConfig.put("clientId", "scenario1-subscriber");
+//        subConfig.put("topic", "sensor/temp");
+//        subConfig.put("qos", 1);
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+//
+//        // RuleNode (value > 30)
+//        RuleNode rule = new RuleNode("rule-node", "value > 30.0");
+//
+//        // MqttPublisherNode
+//        Map<String, Object> pubConfig = new HashMap<>();
+//        pubConfig.put("brokerUrl", "tcp://localhost:1883");
+//        pubConfig.put("clientId", "scenario1-publisher");
+//        pubConfig.put("topic", "alert/temp");
+//        pubConfig.put("qos", 1);
+//        pubConfig.put("retained", false);
+//        MqttPublisherNode publisher = new MqttPublisherNode("pub-node", pubConfig);
+//
+//        // LogNode - mismatch 시 기록
+//        LogNode logger = new LogNode("log-node");
+//
+//        Flow flow = new Flow("scenario1");
+//        flow.addNode(subscriber).addNode(rule).addNode(publisher).addNode(logger)
+//                .connect("sub-node",  "out",      "rule-node", "in")
+//                .connect("rule-node", "match",    "pub-node",  "in")
+//                .connect("rule-node", "mismatch", "log-node",  "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("scenario1");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            if      (conn.getTarget() == rule.getInputPort("in"))      targetNode = rule;
+//            else if (conn.getTarget() == publisher.getInputPort("in")) targetNode = publisher;
+//            else if (conn.getTarget() == logger.getInputPort("in"))    targetNode = logger;
+//
+//            if (targetNode != null) {
+//                Thread w = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                w.start();
+//                workers.add(w);
+//            }
+//        }
+//
+//        log.info("가동 중...");
+//
+//        Thread.sleep(30000);
+//
+//        engine.shutdown();
+//        workers.forEach(Thread::interrupt);
 
-        // 워커스레드
-        List<Thread> workers = new ArrayList<>();
-        for(Connection conn : flow.getConnections()) {
 
-            InputPort targetPort = conn.getTarget();
-            Node targetNode = null;
 
-            if(targetPort.equals(rule.getInputPort("in"))) {
-                targetNode = rule;
-            } else if(targetPort.equals(publisher.getInputPort("in"))) {
-                targetNode = publisher;
-            } else if(targetPort.equals(writer.getInputPort("in"))) {
-                targetNode = writer;
-            } else if(targetPort.equals(logger.getInputPort("in"))) {
-                targetNode = logger;
-            }
 
-            if(Objects.nonNull(targetNode)) {
-                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
-                worker.start();
-                workers.add(worker);
-            }
-        }
 
-        log.info("플로우 가동 중 ... Mosquitto_pub으로 메시지를 발행하세요.");
-        log.info("초기 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
 
-        // 테스트용 발행 명령:
+        // 시나리오 2: Timer → MODBUS Reader → Rule → MODBUS Writer
+        // TimerNode가 1초마다 트리거
+        // ModbusReaderNode가 시뮬레이터의 온도 레지스터를 읽음
+        // RuleNode가 임계값 평가
+        // ModbusWriterNode가 제어 레지스터에 명령 기록
+        // 시뮬레이터에서 제어 레지스터 값 변경 확인
+//        System.out.println("=== FBP Engine step 5-1 (5.3절 시나리오 2) ===");
+//
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+//        simulator.setRegister(0, 350); // 온도 35.0 (임계값 초과)
+//        simulator.start();
+//
+//        TimerNode timer = new TimerNode("timer-node", 1000); // 1초마다 트리거
+//
+//        Map<String, Object> readerConfig = new HashMap<>();
+//        readerConfig.put("host", "localhost");
+//        readerConfig.put("port", 5020);
+//        readerConfig.put("slaveId", 1);
+//        readerConfig.put("startAddress", 0);
+//        readerConfig.put("count", 1);
+//
+//        Map<String, Object> tempMapping = new HashMap<>();
+//        tempMapping.put("name", "temperature");
+//        tempMapping.put("scale", 0.1);
+//
+//        Map<String, Object> registerMapping = new HashMap<>();
+//        registerMapping.put("0", tempMapping);
+//
+//        readerConfig.put("registerMapping", registerMapping);
+//
+//        ModbusReaderNode reader = new ModbusReaderNode("reader-node", readerConfig);
+//
+//        RuleNode rule = new RuleNode("rule-node", "temperature > 30.0");
+//
+//        Map<String, Object> writerConfig = new HashMap<>();
+//        writerConfig.put("host", "localhost");
+//        writerConfig.put("port", 5020);
+//        writerConfig.put("slaveId", 1);
+//        writerConfig.put("registerAddress", 1);
+//        writerConfig.put("valueField", "temperature");
+//        writerConfig.put("scale", 10.0);
+//
+//        ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
+//
+//        LogNode logger = new LogNode("log-node");
+//
+//        Flow flow = new Flow("scenario2");
+//        flow.addNode(timer)
+//                .addNode(reader)
+//                .addNode(rule)
+//                .addNode(writer)
+//                .addNode(logger)
+//                .connect("timer-node", "out", "reader-node", "trigger")
+//                .connect("reader-node", "out", "rule-node", "in")
+//                .connect("rule-node", "match", "writer-node", "in")
+//                .connect("rule-node", "mismatch", "log-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow(flow.getId());
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for(Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//
+//            if      (conn.getTarget() == reader.getInputPort("trigger")) targetNode = reader;
+//            else if (conn.getTarget() == rule.getInputPort("in"))        targetNode = rule;
+//            else if (conn.getTarget() == writer.getInputPort("in"))      targetNode = writer;
+//            else if (conn.getTarget() == logger.getInputPort("in"))      targetNode = logger;
+//
+//            if (targetNode != null) {
+//                Thread w = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                w.start();
+//                workers.add(w);
+//            }
+//        }
+//
+//        log.info("초기 제어 레지스터[1] = {}", simulator.getRegister(1));
+//        Thread.sleep(10000);
+//        log.info("최종 제어 레지스터[1] = {}", simulator.getRegister(1));
+//
+//        engine.shutdown();
+//        simulator.stop();
+//        workers.forEach(Thread::interrupt);
+
+
+
+
+
+        // 시나리오 3: MQTT → Rule → MODBUS (크로스 프로토콜)
+        // MQTT로 센서 데이터 수신
+        // Rule 평가
+        // MODBUS 장비에 제어 명령 전송
+
+        // 임계값 초과 (match → MODBUS 레지스터에 350 기록)
         // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 35.0}'
+
+        // 임계값 이하 (mismatch → log)
         // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t "sensor/temp" -m '{"temperature": 25.0}'
+//        System.out.println("=== FBP Engine step 5-1 (5.3절 시나리오 3) ===");
+//
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+//        simulator.setRegister(0, 0);
+//        simulator.start();
+//
+//        Map<String, Object> subConfig = new HashMap<>();
+//        subConfig.put("brokerUrl", "tcp://localhost:1883");
+//        subConfig.put("clientId", "scenario3-subscriber");
+//        subConfig.put("topic", "sensor/temp");
+//        subConfig.put("qos", 1);
+//
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+//
+//        RuleNode rule = new RuleNode("rule-node", "temperature > 30.0");
+//
+//        Map<String, Object> writerConfig = new HashMap<>();
+//        writerConfig.put("host", "localhost");
+//        writerConfig.put("port", 5020);
+//        writerConfig.put("slaveId", 1);
+//        writerConfig.put("registerAddress", 0);
+//        writerConfig.put("valueField", "temperature");
+//        writerConfig.put("scale", 10.0);
+//
+//        ModbusWriterNode writer = new ModbusWriterNode("writer-node", writerConfig);
+//
+//        LogNode logger = new LogNode("log-node");
+//
+//        Flow flow = new Flow("scenario3");
+//        flow.addNode(subscriber)
+//                .addNode(rule)
+//                .addNode(writer)
+//                .addNode(logger)
+//                .connect("sub-node", "out", "rule-node", "in")
+//                .connect("rule-node", "match", "writer-node", "in")
+//                .connect("rule-node", "mismatch", "log-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow(flow.getId());
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//
+//            Node targetNode = null;
+//
+//            if(conn.getTarget() == rule.getInputPort("in")) {
+//                targetNode = rule;
+//            } else if(conn.getTarget() == writer.getInputPort("in")) {
+//                targetNode = writer;
+//            } else if(conn.getTarget() == logger.getInputPort("in")) {
+//                targetNode = logger;
+//            }
+//
+//            if(Objects.nonNull(targetNode)) {
+//                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                worker.start();
+//                workers.add(worker);
+//            }
+//        }
+//
+//        log.info("초기 모드버스 레지스터[0] = {}", simulator.getRegister(0));
+//         // docker exec -it iot-mosquitto mosquitto_pub -h localhost -t sensor/temp -m '{{\"temperature\": 35.0}}'
+//
+//        Thread.sleep(30000);
+//
+//        log.info("최종 모드버스 레지스터[0] = {}", simulator.getRegister(0));
+//
+//        engine.shutdown();
+//        simulator.stop();
+//        workers.forEach(Thread::interrupt);
 
-        Thread.sleep(30000);
 
-        log.info("최종 MODBUS 레지스터[0] = {}", simulator.getRegister(0));
 
-        engine.shutdown();
-        simulator.stop();
-        for(Thread worker : workers) {
-            worker.interrupt();
+
+
+        // 과제 5-2: 5.4절의 에러 시뮬레이션을 최소 3가지 이상 수행하라. 각 에러 상황에서의 엔진 동작을 기록하고, 개선이 필요한 부분을 정리하라.
+//        System.out.println("=== FBP Engine step 5-2 (에러 시뮬레이션 1: MQTT Broker 연결 끊김 ===");
+//
+//        Map<String, Object> subConfig = new HashMap<>();
+//        subConfig.put("brokerUrl", "tcp://localhost:1883");
+//        subConfig.put("clientId", "error-test-sub");
+//        subConfig.put("topic", "sensor/temp");
+//        subConfig.put("qos", 1);
+//
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+//
+//        PrintNode printer = new PrintNode("print-node");
+//
+//        Flow flow = new Flow("errorFlow1");
+//        flow.addNode(subscriber)
+//                .addNode(printer)
+//                .connect("sub-node", "out", "print-node", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow(flow.getId());
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            if (conn.getTarget() == printer.getInputPort("in")) {
+//                Thread w = createWorker(conn, printer, "Worker-print");
+//                w.start();
+//                workers.add(w);
+//            }
+//        }
+//
+//        log.info("정상 메시지 발행 후 브로커 중지 -> 재시작 순서로 테스트");
+//        log.info("1. mosquitto_pub -h localhost -t sensor/temp -m '{{\"temperature\": 25.0}}'");
+//        log.info("2. docker stop iot-mosquitto");
+//        log.info("3. docker start iot-mosquitto");
+//        log.info("4. mosquitto_pub -h localhost -t sensor/temp -m '{{\"temperature\": 30.0}}'");
+//
+//        Thread.sleep(60000);
+//
+//        engine.shutdown();
+//        workers.forEach(Thread::interrupt);
+
+
+
+
+
+
+//        System.out.println("=== FBP Engine step 5-2 (에러 시뮬레이션 2: MODBUS 장비 응답 없음 ===");
+//
+//        ModbusTcpSimulator simulator = new ModbusTcpSimulator(5020, 10);
+//        simulator.setRegister(0, 250);
+//        simulator.start();
+//
+//        TimerNode timer = new TimerNode("timer-node", 1000);
+//
+//        Map<String, Object> readerConfig = new HashMap<>();
+//        readerConfig.put("host", "localhost");
+//        readerConfig.put("port", 5020);
+//        readerConfig.put("slaveId", 1);
+//        readerConfig.put("startAddress", 0);
+//        readerConfig.put("count", 1);
+//        ModbusReaderNode reader = new ModbusReaderNode("reader-node", readerConfig);
+//
+//        PrintNode printer  = new PrintNode("print-node");
+//        CollectorNode errorCollector = new CollectorNode("error-collector");
+//
+//        Flow flow = new Flow("errorFlow2");
+//        flow.addNode(timer).addNode(reader).addNode(printer).addNode(errorCollector)
+//                .connect("timer-node",  "out",   "reader-node",     "trigger")
+//                .connect("reader-node", "out",   "print-node",      "in")
+//                .connect("reader-node", "error", "error-collector", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("errorFlow2");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            if      (conn.getTarget() == reader.getInputPort("trigger"))       targetNode = reader;
+//            else if (conn.getTarget() == printer.getInputPort("in"))           targetNode = printer;
+//            else if (conn.getTarget() == errorCollector.getInputPort("in"))    targetNode = errorCollector;
+//
+//            if (targetNode != null) {
+//                Thread w = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                w.start();
+//                workers.add(w);
+//            }
+//        }
+//
+//        log.info("3초 후 시뮬레이터 중지 → error 포트 동작 확인");
+//        Thread.sleep(3000);
+//
+//        simulator.stop(); // 시뮬레이터 중지
+//        log.info("시뮬레이터 중지됨");
+//
+//        Thread.sleep(10000);
+//
+//        log.info("error 포트 수신 메시지 수: {}", errorCollector.getCollected().size()); // 9개 떴음
+//        engine.shutdown();
+//        workers.forEach(Thread::interrupt);
+
+
+
+
+
+
+
+//        System.out.println("=== FBP Engine step 5-2 (에러 시뮬레이션 3: 높은 메시지 빈도 ===");
+//
+//        Map<String, Object> subConfig = new HashMap<>();
+//        subConfig.put("brokerUrl", "tcp://localhost:1883");
+//        subConfig.put("clientId", "stress-subscriber");
+//        subConfig.put("topic", "sensor/stress");
+//        subConfig.put("qos", 1);
+//        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+//
+//        RuleNode rule = new RuleNode("rule-node", "value > 30.0");
+//        CollectorNode matchCollector = new CollectorNode("match-collector");
+//        CollectorNode mismatchCollector = new CollectorNode("mismatch-collector");
+//
+//        Flow flow = new Flow("errorFlow4");
+//        flow.addNode(subscriber).addNode(rule)
+//                .addNode(matchCollector).addNode(mismatchCollector)
+//                .connect("sub-node",  "out",      "rule-node",          "in")
+//                .connect("rule-node", "match",    "match-collector",    "in")
+//                .connect("rule-node", "mismatch", "mismatch-collector", "in");
+//
+//        FlowEngine engine = new FlowEngine();
+//        engine.register(flow);
+//        engine.startFlow("errorFlow4");
+//
+//        List<Thread> workers = new ArrayList<>();
+//        for (Connection conn : flow.getConnections()) {
+//            Node targetNode = null;
+//            if      (conn.getTarget() == rule.getInputPort("in"))             targetNode = rule;
+//            else if (conn.getTarget() == matchCollector.getInputPort("in"))   targetNode = matchCollector;
+//            else if (conn.getTarget() == mismatchCollector.getInputPort("in"))targetNode = mismatchCollector;
+//
+//            if (targetNode != null) {
+//                Thread w = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+//                w.start();
+//                workers.add(w);
+//            }
+//        }
+//
+//        // 100개 발행
+//        log.info("100개 메시지 발행 시작");
+//        long start = System.currentTimeMillis();
+//
+//        MqttClient stressPublisher = new MqttClient("tcp://localhost:1883", "stress-publisher", new MemoryPersistence());
+//        MqttConnectionOptions opts = new MqttConnectionOptions();
+//        opts.setCleanStart(true);
+//        stressPublisher.connect(opts);
+//
+//        for (int i = 0; i < 100; i++) {
+//            double value = (i % 2 == 0) ? 35.0 : 25.0; // match/mismatch 번갈아서
+//            MqttMessage msg = new MqttMessage(("{\"value\": " + value + "}").getBytes());
+//            msg.setQos(1);
+//            stressPublisher.publish("sensor/stress", msg);
+//        }
+//
+//        stressPublisher.disconnect();
+//        stressPublisher.close();
+//        log.info("발행 완료, 처리 대기 중...");
+//
+//        Thread.sleep(5000);
+//
+//        long elapsed = System.currentTimeMillis() - start;
+//        int total = matchCollector.getCollected().size() + mismatchCollector.getCollected().size();
+//
+//        log.info("발행: 100개 / 수신: {}개 / 유실: {}개", total, 100 - total);
+//        log.info("match: {}개 / mismatch: {}개", matchCollector.getCollected().size(), mismatchCollector.getCollected().size());
+//        log.info("총 소요시간: {}ms", elapsed);
+//
+//        // <결과>
+//        // 발행: 100개 / 수신: 100개 / 유실: 0개
+//        // match: 50개 / mismatch: 50개
+//        // 총 소요시간: 5665ms
+//
+//        engine.shutdown();
+//        workers.forEach(Thread::interrupt);
+
+
+
+
+        // 과제 5-3: 5.5절의 성능 측정을 수행하라. 초당 100건, 500건, 1000건의 메시지를 처리할 때 각각의 throughput과 latency를 측정한다.
+        // 5.5 성능 측정
+        // 측정 항목:
+        // 초당 처리 메시지 수 (throughput)
+        // 메시지 처리 지연 시간 (latency) — 수신부터 최종 출력까지
+        // 메모리 사용량
+        // Connection 큐 적체량
+        System.out.println("=== FBP Engine step 5-3 ===");
+
+        int[] targets = {100, 500, 1000};
+
+        for(int target : targets) {
+            runPerformanceTest(target);
+            Thread.sleep(2000); // 테스트 간 간격
         }
     }
 
@@ -1927,5 +2389,105 @@ public class Main {
                 }
             }
         }, name);
+    }
+
+    // 과제 5-3 5.5절의 성능 측정 수행을 위한 헬퍼
+    private static void runPerformanceTest(int messageCount) throws Exception {
+        log.info("=== 성능 측정: {}건 ===", messageCount);
+
+        // 레이턴시 측정용 - 메시지에 발행 시각 심어서 수신 시각과 비교
+        List<Long> latencies = new CopyOnWriteArrayList<>();
+
+        Map<String, Object> subConfig = new HashMap<>();
+        subConfig.put("brokerUrl", "tcp://localhost:1883");
+        subConfig.put("clientId", "perf-subscriber-" + messageCount);
+        subConfig.put("topic", "perf/test");
+        subConfig.put("qos", 1);
+        MqttSubscriberNode subscriber = new MqttSubscriberNode("sub-node", subConfig);
+
+        // 수신 시각 - 발행 시각 = latency
+        RuleNode rule = new RuleNode("rule-node", msg -> {
+            long sentAt = ((Number) msg.get("sentAt")).longValue();
+            latencies.add(System.currentTimeMillis() - sentAt);
+            return true;
+        });
+
+        CollectorNode collector = new CollectorNode("collector");
+
+        Flow flow = new Flow("perfFlow-" + messageCount);
+        flow.addNode(subscriber).addNode(rule).addNode(collector)
+                .connect("sub-node",  "out",   "rule-node", "in")
+                .connect("rule-node", "match", "collector", "in");
+
+        FlowEngine engine = new FlowEngine();
+        engine.register(flow);
+        engine.startFlow("perfFlow-" + messageCount);
+
+        List<Thread> workers = new ArrayList<>();
+        for (Connection conn : flow.getConnections()) {
+            Node targetNode = null;
+            if      (conn.getTarget() == rule.getInputPort("in"))      targetNode = rule;
+            else if (conn.getTarget() == collector.getInputPort("in")) targetNode = collector;
+
+            if (targetNode != null) {
+                final Node finalNode = targetNode;
+                Thread w = new Thread(() -> {
+                    while (!Thread.currentThread().isInterrupted()) {
+                        Message msg = conn.poll();
+                        if (msg != null) finalNode.process(msg);
+                    }
+                }, "Worker-" + finalNode.getId());
+                w.setDaemon(true);
+                w.start();
+                workers.add(w);
+            }
+        }
+
+        Thread.sleep(500); // 연결 안정화
+
+        // 발행
+        MqttClient publisher = new MqttClient(
+                "tcp://localhost:1883",
+                "perf-publisher-" + messageCount,
+                new MemoryPersistence()
+        );
+        MqttConnectionOptions opts = new MqttConnectionOptions();
+        opts.setCleanStart(true);
+        publisher.connect(opts);
+
+        long start = System.currentTimeMillis();
+
+        for (int i = 0; i < messageCount; i++) {
+            String payload = "{\"value\": 35.0, \"sentAt\": " + System.currentTimeMillis() + "}";
+            MqttMessage msg = new MqttMessage(payload.getBytes());
+            msg.setQos(1);
+            publisher.publish("perf/test", msg);
+        }
+
+        publisher.disconnect();
+        publisher.close();
+
+        // 처리 완료 대기
+        long timeout = System.currentTimeMillis() + 10000;
+        while (collector.getCollected().size() < messageCount
+                && System.currentTimeMillis() < timeout) {
+            Thread.sleep(100);
+        }
+
+        long elapsed = System.currentTimeMillis() - start;
+        int received = collector.getCollected().size();
+        double throughput = received / (elapsed / 1000.0);
+        double avgLatency = latencies.stream().mapToLong(l -> l).average().orElse(0);
+        long maxLatency   = latencies.stream().mapToLong(l -> l).max().orElse(0);
+        long minLatency   = latencies.stream().mapToLong(l -> l).min().orElse(0);
+
+        log.info("[ {}건 결과 ]", messageCount);
+        log.info("  발행: {}건 / 수신: {}건 / 유실: {}건", messageCount, received, messageCount - received);
+        log.info("  Throughput : {:.2f} msg/s", throughput);
+        log.info("  Latency 평균: {}ms / 최소: {}ms / 최대: {}ms", (long)avgLatency, minLatency, maxLatency);
+        log.info("  총 소요시간: {}ms", elapsed);
+
+        engine.shutdown();
+        workers.forEach(Thread::interrupt);
     }
 }

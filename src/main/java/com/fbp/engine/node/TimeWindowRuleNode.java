@@ -55,3 +55,8 @@ public class TimeWindowRuleNode extends AbstractNode {
         }
     }
 }
+
+// ProtocolNodeTest
+// RuleNodeTest
+// [ERROR]   ProtocolNodeTest.reconnectTest:139 expected: <ERROR> but was: <CONNECTING>
+//[ERROR]   RuleNodeTest.conditionUnsatisfyMismatchTest:50 expected: <1> but was: <0>
