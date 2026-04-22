@@ -1,4 +1,4 @@
-package com.fbp.engine;
+package com.fbp.engine.integration;
 
 import com.fbp.engine.core.*;
 import com.fbp.engine.message.Message;
