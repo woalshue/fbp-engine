@@ -1,0 +1,56 @@
+package com.fbp.engine.parser;
+
+import lombok.Getter;
+
+import java.util.*;
+
+// 플로우 정의 데이터 객체 (노드 목록, 연결 목록)
+@Getter
+public class FlowDefinition {
+
+    private final String id;
+    private final String name;
+    private final String description;
+    private final List<NodeDefinition> nodes;
+    private final List<ConnectionDefinition> connections;
+
+    public FlowDefinition(String id, String name, String description,
+                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections) {
+        this.id = id;
+        this.name = name;
+        this.description = description;
+
+        // 생성 후 노드/연결 목록 수정 불가 (unmodifiable)
+        this.nodes = Collections.unmodifiableList(nodes);
+        this.connections = Collections.unmodifiableList(connections);
+    }
+
+    // id로 특정 노드 정의 조회
+    public Optional<NodeDefinition> getNode(String id) {
+        return this.nodes.stream()
+                .filter(nodeDefinition -> nodeDefinition.getId().equals(id))
+                .findFirst();
+    }
+
+    // 모든 연결이 존재하는 노드를 참조하는지 검증
+    public List<String> validate() {
+        List<String> errors = new ArrayList<>();
+        Set<String> nodeIds = new HashSet<>();
+
+        // nodes 안에 있는 NodeDefinition의 아이디를 nodeIds에 전부 집어넣음
+        this.nodes.forEach(nodeDefinition -> nodeIds.add(nodeDefinition.getId()));
+
+        // connections 안에 있는 ConnectionDefinition의 소스 노드 아이디와 타겟 노드 아이디들이 nodeIds에 있는지 검증하고, 없으면 errors에 집어넣음
+        for(ConnectionDefinition conn : this.connections) {
+            if(!nodeIds.contains(conn.getSourceNodeId())) {
+                errors.add("존재하지 않는 소스 노드: " + conn.getSourceNodeId());
+            }
+
+            if(!nodeIds.contains(conn.getTargetNodeId())) {
+                errors.add("존재하지 않는 타겟 노드: " + conn.getTargetNodeId());
+            }
+        }
+
+        return errors;
+    }
+}

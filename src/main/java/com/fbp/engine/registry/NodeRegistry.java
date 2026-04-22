@@ -64,10 +64,3 @@ public class NodeRegistry {
         return this.registry.containsKey(typeName);
     }
 }
-/*
-NodeRegistry
- ├── register(String typeName, NodeFactory factory)
- ├── create(String typeName, Map<String, Object> config) → Node
- ├── getRegisteredTypes() → Set<String>
- └── isRegistered(String typeName) → boolean
- */
