@@ -18,16 +18,30 @@ public class PluginManager {
     private final PluginScanner scanner;
     private final List<PluginClassLoader> classLoaders = new ArrayList<>();
 
+    // ClassPath에 TestNodeProvider가 이미 있어서 중복 등록되는 이슈가 있었음
+    // TestNodeProvider가 target/test-classes에 있고 META-INF/services도 있어서
+    // ServiceLoader가 ClassPath에서 먼저 찾고 자르에서 또 찾아서 중복 등록됨
+    // 따라서, 테스트에서는 ClassPath 스캔을 하지 않고 자르만 스캔하도록 생성자 오버로딩 추가함
+    private final boolean scanClassPath;
+
     public PluginManager(NodeRegistry registry, Path pluginDir) {
+        this(registry, pluginDir, true);
+    }
+
+    // 생성자 오버로딩
+    public PluginManager(NodeRegistry registry, Path pluginDir, boolean scanClassPath) {
         this.registry = registry;
         this.scanner = new PluginScanner(pluginDir);
+        this.scanClassPath = scanClassPath;
     }
 
     public void loadPlugins() {
 
-        // 기본 클래스패스에서 로드
-        // 현재 애플리케이션 내부에 이미 포함된 NodeProvider들도 로드
-        this.loadFromServiceLoader(Thread.currentThread().getContextClassLoader());
+        if (this.scanClassPath) {
+            // 기본 클래스패스에서 로드
+            // 현재 애플리케이션 내부에 이미 포함된 NodeProvider들도 로드
+            this.loadFromServiceLoader(Thread.currentThread().getContextClassLoader());
+        }
 
         // plugins/ 디렉토리 자르 스캔
         for (Path jar : this.scanner.scanJars()) { // .jar 파일 목록 가져옴
@@ -44,6 +58,8 @@ public class PluginManager {
 
                 log.info("[PluginManager] JAR 로드 완료: {}", jar.getFileName());
             } catch (PluginException e) {
+                // 유효하지 않은 자르 파일은 예외 후 나머지 플러그인은 정상 로드됨
+                // 잘못된 자르는 PluginException을 잡아서 로그만 찍고 계속 진행함. 다음 자르는 정상 처리됨
                 log.error("[PluginManager] JAR 로드 실패 - 건너뜀: {} ({})", jar.getFileName(), e.getMessage());
             }
         }

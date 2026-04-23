@@ -26,6 +26,7 @@ public class PluginScanner {
 
         if(!Files.exists(this.pluginDir)) {
             log.info("[PluginScanner] plugins/ 디렉토리 없음 - 스캔 건너뜀");
+            return jars;
         }
 
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(this.pluginDir, "*.jar")) {
