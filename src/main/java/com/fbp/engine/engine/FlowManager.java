@@ -65,6 +65,18 @@ public class FlowManager {
         this.flows.put(definition.getId(), entry);
     }
 
+    public void update(FlowDefinition definition) {
+
+        String flowId = definition.getId();
+
+        // 실행 중이면 정지 후 삭제
+        if (this.flows.containsKey(flowId)) {
+            this.remove(flowId);
+        }
+
+        this.deploy(definition); // 재배포
+    }
+
     // flows의 key 값인 FlowDefinition의 id 셋 리턴
     public List<String> list() {
 
@@ -81,6 +93,7 @@ public class FlowManager {
         FlowEntry entry = this.getEntry(flowId);
         entry.getFlow().shutdown();
         entry.setStatus(FlowStatus.STOPPED);
+        this.engine.stopFlow(flowId); // 엔진 상태 싱크 맞추려고
     }
 
     public void restart(String flowId) {
@@ -98,7 +111,7 @@ public class FlowManager {
             this.stop(flowId);
         }
 
-        this.engine.shutdown();
+        this.engine.stopFlow(flowId);
         this.flows.remove(flowId);
     }
 
