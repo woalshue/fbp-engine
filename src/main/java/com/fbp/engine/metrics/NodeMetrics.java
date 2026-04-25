@@ -15,7 +15,7 @@ public class NodeMetrics {
     }
 
     // elapsedNanos: 나노초로 측정된 경과 시간
-    private void increment(long elapsedNanos, boolean success) {
+    public void increment(long elapsedNanos, boolean success) {
         this.processedCount.incrementAndGet();
         this.totalTimeNanos.addAndGet(elapsedNanos);
 

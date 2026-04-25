@@ -1,8 +1,6 @@
 package com.fbp.engine.metrics;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -16,6 +14,14 @@ public class MetricsCollector {
     public void recordProcessing(String nodeId, long elapsedNanos, boolean success) {
         this.metricsMap.computeIfAbsent(nodeId, NodeMetrics::new)
                 .increment(elapsedNanos, success);
+
+        // computeIfAbsent 없이 쓰면
+//        NodeMetrics metrics = metricsMap.get(nodeId);
+//        if (Objects.isNull(metrics)) {
+//            metrics = new NodeMetrics(nodeId); // nodeId를 생성자에 넘김
+//            metricsMap.put(nodeId, metrics);
+//        }
+//        metrics.increment(elapsedNanos, success);
     }
 
     // 노드 매트릭 조회
@@ -31,14 +37,6 @@ public class MetricsCollector {
 
     // 전체 노드 매트릭 조회
     public Collection<NodeMetrics.Snapshot> getAllMetrics() {
-//        List<NodeMetrics.Snapshot> allMetrics = new ArrayList<>();
-//
-//        for(NodeMetrics metrics : this.metricsMap.values()) {
-//            allMetrics.add(metrics.snapshot());
-//        }
-//
-//        return allMetrics;
-
         return this.metricsMap.values().stream()
                 .map(NodeMetrics::snapshot)
                 .toList();
@@ -51,5 +49,14 @@ public class MetricsCollector {
         if (Objects.nonNull(metrics)) {
             metrics.reset();
         }
+    }
+
+    // 전체 노드 메트릭 리셋
+    public void resetAll() {
+        this.metricsMap.values().forEach(NodeMetrics::reset);
+    }
+
+    public boolean isRegistered(String nodeId) {
+        return this.metricsMap.containsKey(nodeId);
     }
 }

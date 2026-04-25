@@ -25,10 +25,12 @@ public class FlowManager {
     private static class FlowEntry {
 
         private final Flow flow;
+        private final FlowDefinition definition;
         private FlowStatus status;
 
-        FlowEntry(Flow flow) {
+        FlowEntry(Flow flow, FlowDefinition definition) {
             this.flow = flow;
+            this.definition = definition;
             this.status = FlowStatus.STOPPED;
         }
 
@@ -59,7 +61,7 @@ public class FlowManager {
         this.engine.register(flow);
         this.engine.startFlow(flow.getId());
 
-        FlowEntry entry = new FlowEntry(flow);
+        FlowEntry entry = new FlowEntry(flow, definition);
         entry.setStatus(FlowStatus.RUNNING);
 
         this.flows.put(definition.getId(), entry);
@@ -124,6 +126,14 @@ public class FlowManager {
         }
 
         return entry;
+    }
+
+    public FlowDefinition getDefinition(String flowId) {
+        return this.getEntry(flowId).getDefinition();
+    }
+
+    public Flow getFlow(String flowId) {
+        return this.getEntry(flowId).getFlow();
     }
 
     private Flow buildFlow(FlowDefinition definition) {

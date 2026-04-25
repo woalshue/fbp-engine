@@ -1,0 +1,56 @@
+package com.fbp.engine.api;
+
+import com.fbp.engine.engine.FlowManager;
+import com.fbp.engine.metrics.MetricsCollector;
+import com.sun.net.httpserver.HttpServer;
+import lombok.extern.slf4j.Slf4j;
+
+import java.net.InetSocketAddress;
+import java.util.Objects;
+import java.util.concurrent.Executors;
+
+// HttpServer 기반 REST API 서버
+@Slf4j
+public class HttpApiServer {
+
+    private final int port;
+    private final FlowManager flowManager;
+    private final MetricsCollector collector;
+    private HttpServer server;
+
+    public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector) {
+        this.port = port;
+        this.flowManager = flowManager;
+        this.collector = collector;
+    }
+
+    public void start() throws Exception {
+        this.server = HttpServer.create(new InetSocketAddress(this.port), 0);
+
+        RouterHandler router = new RouterHandler(
+                new FlowHandler(this.flowManager),
+                new MetricsHandler(this.flowManager, this.collector),
+                new HealthHandler(this.flowManager)
+        );
+
+        // 모든 요청을 "/" 컨텍스트로 받음 (단일 컨텍스트로 통합)
+        this.server.createContext("/", router);
+
+        // 스레드풀 설정
+        this.server.setExecutor(Executors.newFixedThreadPool(4));
+        this.server.start();
+
+        log.info("[HttpApiServer] 서버 시작: port = {}", this.port);
+    }
+
+    public void stop() {
+        if (this.isRunning()) {
+            this.server.stop(0); // 0초 대기 후 종료
+            log.info("[HttpApiServer] 서버 종료");
+        }
+    }
+
+    public boolean isRunning() {
+        return Objects.nonNull(this.server);
+    }
+}

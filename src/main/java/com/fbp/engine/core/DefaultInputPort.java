@@ -1,12 +1,15 @@
 package com.fbp.engine.core;
 
 import com.fbp.engine.message.Message;
+import lombok.Getter;
 
 import java.util.Objects;
 
 public class DefaultInputPort implements InputPort {
 
     private final String name;
+
+    @Getter
     private final Node owner;
 
     // 생성 시 포트 이름과 소속 노드(owner) 받음
