@@ -61,10 +61,10 @@ class MetricsCollectorTest {
         // 스레드 풀 (스레드 10개 생성. 작업 대신 실행해줌)
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 
-        for(int i = 0; i < threadCount; i++) {
+        for (int i = 0; i < threadCount; i++) {
             executor.submit(() -> {
                 // 각 스레드가 100번 호출
-                for(int j = 0; j < callsPerThread; j++) {
+                for (int j = 0; j < callsPerThread; j++) {
                     collector.recordProcessing("node1", 1000L, true);
                 }
 

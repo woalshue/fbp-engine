@@ -18,9 +18,9 @@ class NodeMetricsTest {
     @Test
     @DisplayName("초기값 - 생성 직후 모든 카운터가 0")
     void initValueTest() {
-       assertEquals(0, this.metrics.getProcessedCount());
-       assertEquals(0, this.metrics.getErrorCount());
-       assertEquals(0.0, this.metrics.getAvgTimeMs());
+        assertEquals(0, this.metrics.getProcessedCount());
+        assertEquals(0, this.metrics.getErrorCount());
+        assertEquals(0.0, this.metrics.getAvgTimeMs());
     }
 
     @Test
