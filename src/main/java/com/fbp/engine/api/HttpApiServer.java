@@ -46,6 +46,7 @@ public class HttpApiServer {
     public void stop() {
         if (this.isRunning()) {
             this.server.stop(0); // 0초 대기 후 종료
+            this.server = null;
             log.info("[HttpApiServer] 서버 종료");
         }
     }
