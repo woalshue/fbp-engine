@@ -61,6 +61,11 @@ public abstract class AbstractNode implements Node {
         }
 
         OutputPort outputPort = this.outputPorts.get(portName);
+
+        if(Objects.isNull(outputPort)) {
+            log.warn("[{}] 포트 '{}'가 존재하지 않아 메시지를 전다랗ㄹ . 없습니다.", this.id, portName);
+        }
+
         if(Objects.nonNull(outputPort)) {
             outputPort.send(message);
         }

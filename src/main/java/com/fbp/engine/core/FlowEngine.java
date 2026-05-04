@@ -1,5 +1,6 @@
 package com.fbp.engine.core;
 
+import com.fbp.engine.message.Message;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,6 +19,9 @@ public class FlowEngine {
 
     // 각 플로우 ID 별 상태 관리하기 위한
     private final Map<String, State> flowStates;
+
+    // 추가
+    private final Map<String, List<Thread>> flowThreads = new HashMap<>();
 
     @Getter
     private State state;
@@ -65,6 +69,24 @@ public class FlowEngine {
         }
 
         flow.initialize();
+
+        // 추가
+        List<Thread> threads = new ArrayList<>();
+        for (Connection connection : flow.getConnections()) {
+            Thread thread = new Thread(() -> {
+                while (!Thread.currentThread().isInterrupted()) {
+                    Message message = connection.poll();
+                    if (Objects.nonNull(message)) {
+                        connection.getTarget().receive(message);
+                    }
+                }
+            });
+            thread.setDaemon(true);
+            thread.start();
+            threads.add(thread);
+        }
+        flowThreads.put(flowId, threads);
+        // 추가
 
         this.flowStates.put(flowId, State.RUNNING);
         this.state = State.RUNNING;
