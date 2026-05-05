@@ -45,11 +45,13 @@ public class SubFlowNode extends AbstractNode {
         List<Map<String, Object>> connDefs = (List<Map<String, Object>>) config.get("connections");
 
         // 노드 생성 및 등록
-        for(Map<String, Object> nodeDef : nodeDefs) {
+        for (Map<String, Object> nodeDef : nodeDefs) {
             String nodeId = (String) nodeDef.get("id");
             String nodeType = (String) nodeDef.get("type");
 
             Map<String, Object> nodeConfig = nodeDef.containsKey("config") ? (Map<String, Object>) nodeDef.get("config") : new HashMap<>();
+
+            nodeConfig.put("id", nodeId);
 
             Node node = registry.create(nodeType, nodeConfig);
 
@@ -57,8 +59,8 @@ public class SubFlowNode extends AbstractNode {
         }
 
         // 연결
-        if(Objects.nonNull(connDefs)) {
-            for(Map<String, Object> connDef : connDefs) {
+        if (Objects.nonNull(connDefs)) {
+            for (Map<String, Object> connDef : connDefs) {
                 ConnectionDefinition conn = new ConnectionDefinition(
                         (String) connDef.get("from"),
                         (String) connDef.get("to")
@@ -78,38 +80,43 @@ public class SubFlowNode extends AbstractNode {
 
     @Override
     public void initialize() {
+
         super.initialize();
 
         // 내부 플로우 초기화
         this.internalFlow.initialize();
 
         // 입력/출력 노드 찾기
-        for(AbstractNode node : this.internalFlow.getNodes()) {
-            if(node.getId().equals(this.inputNodeId)) {
+        for (AbstractNode node : this.internalFlow.getNodes()) {
+            if (node.getId().equals(this.inputNodeId)) {
                 this.inputNode = node;
             }
 
-            if(node.getId().equals(this.outputNodeId)) {
+            if (node.getId().equals(this.outputNodeId)) {
                 this.outputNode = node;
             }
         }
 
-        if(Objects.isNull(this.inputNode) || Objects.isNull(this.outputNode)) {
+        if (Objects.isNull(this.inputNode) || Objects.isNull(this.outputNode)) {
             throw new IllegalArgumentException("입력/출력 노드를 찾을 수 없습니다.");
         }
 
-        // 내부 플로우 워커 시작
-        for(Connection conn : this.internalFlow.getConnections()) {
-
-            if(conn.getTarget() instanceof DefaultInputPort dip) {
+        // 내부 플로우 워커 - 출력 노드 처리 완료 시 send("out") 호출
+        for (Connection conn : this.internalFlow.getConnections()) {
+            if (conn.getTarget() instanceof DefaultInputPort dip) {
                 final AbstractNode finalTarget = (AbstractNode) dip.getOwner();
+                final boolean isOutputNode = finalTarget.getId().equals(this.outputNodeId);
 
                 Thread worker = new Thread(() -> {
-                    while(!Thread.currentThread().isInterrupted()) {
+                    while (!Thread.currentThread().isInterrupted()) {
                         Message msg = conn.poll();
 
-                        if(Objects.nonNull(msg)) {
+                        if (Objects.nonNull(msg)) {
                             finalTarget.process(msg);
+
+                            if (isOutputNode) {
+                                send("out", msg);
+                            }
                         }
                     }
                 }, "SubFlow-Worker-" + finalTarget.getId());
@@ -118,29 +125,6 @@ public class SubFlowNode extends AbstractNode {
                 worker.start();
                 this.workers.add(worker);
             }
-        }
-
-        // 출력 노드의 out 포트를 SubFlowNode의 out 포트로 연결
-        OutputPort outputNodeOutPort = this.outputNode.getOutputPort("out");
-
-        if(Objects.nonNull(outputNodeOutPort)) {
-            Connection outConn = new Connection(getId() + "-out");
-            outputNodeOutPort.connect(outConn);
-
-            // 출력 연결 워커
-            Thread outWorker = new Thread(() -> {
-                while(!Thread.currentThread().isInterrupted()) {
-                    Message msg = outConn.poll();
-
-                    if(Objects.nonNull(msg)) {
-                        send("out", msg);
-                    }
-                }
-            }, "SubFlow-OutWorker-" + getId());
-
-            outWorker.setDaemon(true);
-            outWorker.start();
-            this.workers.add(outWorker);
         }
 
         log.info("[{}] SubFlowNode 초기화 완료", getId());
@@ -156,6 +140,11 @@ public class SubFlowNode extends AbstractNode {
         try {
             // 입력 노드로 메시지 전달
             this.inputNode.process(message);
+
+            // 입력 노드와 출력 노드가 같으면 바로 out으로 전달
+            if (this.inputNodeId.equals(this.outputNodeId)) {
+                send("out", message);
+            }
         } catch (Exception e) {
             log.error("[{}] 내부 플로우 처리 중 에러 : {}", getId(), e.getMessage());
 
