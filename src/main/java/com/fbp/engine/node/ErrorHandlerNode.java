@@ -29,14 +29,14 @@ public class ErrorHandlerNode extends AbstractNode {
     @Override
     protected void onProcess(Message message) {
 
-        if(Objects.isNull(message)) {
+        if (Objects.isNull(message)) {
             throw new IllegalArgumentException("message가 null입니다.");
         }
 
         // 에러 메시지에서 원본 페이로드 추출
         Map<String, Object> originalPayload = message.get("originalPayload");
 
-        if(Objects.isNull(originalPayload)) {
+        if (Objects.isNull(originalPayload)) {
             log.error("[{}] 원본 페이로드가 없습니다.", getId());
             send("deadLetter", message);
             return;
@@ -47,7 +47,7 @@ public class ErrorHandlerNode extends AbstractNode {
         // 재시도 로직
         int attempts = 0;
 
-        while(attempts < this.maxRetries) {
+        while (attempts < this.maxRetries) {
             try {
                 attempts++;
                 log.info("[{}] 재시도 {}/{}: nodeId = {}", getId(), attempts, this.maxRetries, message.get("nodeId"));

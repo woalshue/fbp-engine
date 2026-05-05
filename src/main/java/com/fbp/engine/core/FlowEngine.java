@@ -20,8 +20,7 @@ public class FlowEngine {
     // 각 플로우 ID 별 상태 관리하기 위한
     private final Map<String, State> flowStates;
 
-    // 추가
-    private final Map<String, List<Thread>> flowThreads = new HashMap<>();
+    private final Map<String, List<Thread>> flowWorkers = new ConcurrentHashMap<>(); // 플로우별 워커 관리
 
     @Getter
     private State state;
@@ -70,23 +69,29 @@ public class FlowEngine {
 
         flow.initialize();
 
-        // 추가
-        List<Thread> threads = new ArrayList<>();
-        for (Connection connection : flow.getConnections()) {
-            Thread thread = new Thread(() -> {
-                while (!Thread.currentThread().isInterrupted()) {
-                    Message message = connection.poll();
-                    if (Objects.nonNull(message)) {
-                        connection.getTarget().receive(message);
+        // 워커 자동 생성
+        List<Thread> workers = new ArrayList<>();
+        for(Connection conn : flow.getConnections()) {
+            if(conn.getTarget() instanceof DefaultInputPort dip) {
+                final Node targetNode = dip.getOwner();
+
+                Thread worker = new Thread(() -> {
+                    while(!Thread.currentThread().isInterrupted()) {
+                        Message msg = conn.poll();
+
+                        if(Objects.nonNull(msg)) {
+                            targetNode.process(msg);
+                        }
                     }
-                }
-            });
-            thread.setDaemon(true);
-            thread.start();
-            threads.add(thread);
+                }, "Worker-" + targetNode.getId() + "-" + flowId);
+
+                worker.setDaemon(true);
+                worker.start();
+                workers.add(worker);
+            }
         }
-        flowThreads.put(flowId, threads);
-        // 추가
+
+        this.flowWorkers.put(flowId, workers);
 
         this.flowStates.put(flowId, State.RUNNING);
         this.state = State.RUNNING;
@@ -101,6 +106,7 @@ public class FlowEngine {
 
         if (Objects.nonNull(flow)) {
             flow.shutdown();
+            this.stopWorkers(flowId);
             this.flowStates.put(flowId, State.STOPPED);
 
             log.info("[Engine] 플로우 '{}' 정지됨", flowId);
@@ -112,10 +118,20 @@ public class FlowEngine {
 
         for (Flow flow : this.flows.values()) {
             flow.shutdown();
+            this.stopWorkers(flow.getId());
             this.flowStates.put(flow.getId(), State.STOPPED);
         }
 
         this.state = State.STOPPED;
+    }
+
+    private void stopWorkers(String flowId) {
+        List<Thread> workers = this.flowWorkers.remove(flowId);
+
+        if(Objects.nonNull(workers)) {
+            workers.forEach(Thread::interrupt);
+            log.debug("[Engine] 플로우 '{}' 워커 {}개 정지", flowId, workers.size());
+        }
     }
 
     // 모든 플로우의 ID와 상태 출력
