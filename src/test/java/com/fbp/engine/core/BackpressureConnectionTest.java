@@ -123,7 +123,7 @@ class BackpressureConnectionTest {
         BackpressureConnection conn = new BackpressureConnection("conn", 5);
 
         // 5개까지는 블로킹 없이 들어가야 함
-        for(int i = 0; i < 5; i++) {
+        for (int i = 0; i < 5; i++) {
             final int val = i;
             assertDoesNotThrow(() -> {
                 // offer로 테스트 (블로킹 없이)
@@ -180,11 +180,11 @@ class BackpressureConnectionTest {
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
 
         // 10개 스레드 각각이 10개 메시지를 전송함
-        for(int i = 0; i < threadCount; i++) { // 10개 스레드
+        for (int i = 0; i < threadCount; i++) { // 10개 스레드
             final int threadId = i;
 
             executor.submit(() -> {
-                for(int j = 0; j < messagePerThread; j++) {
+                for (int j = 0; j < messagePerThread; j++) {
                     // threadId * 10 + j로 메시지 값이 겹치지 않게 함
                     conn.deliver(this.createMessage(threadId * 10 + j));
                 }
