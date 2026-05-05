@@ -137,26 +137,11 @@ public class SubFlowNode extends AbstractNode {
             throw new IllegalArgumentException("message가 null입니다.");
         }
 
-        try {
-            // 입력 노드로 메시지 전달
-            this.inputNode.process(message);
+        this.inputNode.process(message);
 
-            // 입력 노드와 출력 노드가 같으면 바로 out으로 전달
-            if (this.inputNodeId.equals(this.outputNodeId)) {
-                send("out", message);
-            }
-        } catch (Exception e) {
-            log.error("[{}] 내부 플로우 처리 중 에러 : {}", getId(), e.getMessage());
-
-            // 에러 메시지 생성 후 error 포트로 전파
-            Map<String, Object> errorPayload = new HashMap<>();
-            errorPayload.put("nodeId", getId());
-            errorPayload.put("errorMessage", e.getMessage());
-            errorPayload.put("errorType", e.getClass().getSimpleName());
-            errorPayload.put("originalPayload", message.getPayload());
-            errorPayload.put("timestamp", System.currentTimeMillis());
-
-            send("error", new Message(errorPayload));
+        // 입력 노드와 출력 노드가 같으면 바로 out으로 전달
+        if (this.inputNodeId.equals(this.outputNodeId)) {
+            send("out", message);
         }
     }
 

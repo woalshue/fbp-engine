@@ -42,19 +42,22 @@ class ErrorHandlerNodeTest {
     @DisplayName("에러 발생 시 분기 - process()에서 예외 -> 에러 포트로 메시지 전달")
     void errorBranchTest() throws Exception {
 
+        GeneratorNode generator = new GeneratorNode("generator");
         ErrorableNode errorableNode = new ErrorableNode("error-node", true);
         CollectorNode errorCollector = new CollectorNode("error-collector");
 
         Flow flow = new Flow("test-flow");
-        flow.addNode(errorableNode)
+        flow.addNode(generator)
+                .addNode(errorableNode)
                 .addNode(errorCollector)
+                .connect("generator", "out", "error-node", "in")
                 .connect("error-node", "error", "error-collector", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
         engine.startFlow("test-flow");
 
-        errorableNode.process(new Message(new HashMap<>(Map.of("value", 1))));
+        generator.generate("value", 1);
         Thread.sleep(300);
 
         assertFalse(errorCollector.getCollected().isEmpty());
@@ -66,19 +69,22 @@ class ErrorHandlerNodeTest {
     @DisplayName("에러 메시지 내용 - 에러 메시지에 원본 메시지, 예외 정보, 노드 id 포함")
     void errorMessageContentTest() throws Exception {
 
+        GeneratorNode generator = new GeneratorNode("generator");
         ErrorableNode errorableNode = new ErrorableNode("error-node", true);
         CollectorNode errorCollector = new CollectorNode("error-collector");
 
         Flow flow = new Flow("test-flow");
-        flow.addNode(errorableNode)
+        flow.addNode(generator)
+                .addNode(errorableNode)
                 .addNode(errorCollector)
+                .connect("generator",  "out",   "error-node",      "in")
                 .connect("error-node", "error", "error-collector", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
         engine.startFlow("test-flow");
 
-        errorableNode.process(new Message(new HashMap<>(Map.of("value", 1))));
+        generator.generate("value", 1);
         Thread.sleep(300);
 
         Message errorMsg = errorCollector.getCollected().getFirst();
@@ -87,19 +93,18 @@ class ErrorHandlerNodeTest {
         assertEquals("RuntimeException", errorMsg.get("errorType"));
         assertNotNull(errorMsg.get("originalPayload"));
         assertNotNull(errorMsg.get("timestamp"));
+
+        engine.shutdown();
     }
 
     @Test
     @DisplayName("에러 포트 미연결 - 에러 포트가 연결되지 않았으면 로그 기록 후 계속")
     void errorPortNotConnectedTest() {
 
-        // ErrorableNode에는 ErrorPort가 있지만, Flow에 연결 안 함
-        // 포트 자체는 존재하지만, 에러 포트에 연결된 커넥션은 없음
         ErrorableNode errorableNode = new ErrorableNode("error-node", true);
 
-        // 에러 포트 연결 안 함
-        // 에러 발생 -> ErrorPort는 있지만 연결된 노드 없음 -> 그냥 로그만 찍고 계속 진행 -> 예외 없이 통과
-        assertDoesNotThrow(() -> {
+        // 에러 포트 미연결 시 예외 올라옴 (에러 포트가 없으므로 로그만 찍고 예외 전파)
+        assertThrows(RuntimeException.class, () -> {
             errorableNode.process(new Message(new HashMap<>(Map.of("value", 1))));
         });
     }
@@ -108,22 +113,25 @@ class ErrorHandlerNodeTest {
     @DisplayName("정상 처리 시 - 예외 없으면 에러 포트에 메시지 전달하지 않음")
     void normalProcessTest() throws Exception {
 
+        GeneratorNode generator = new GeneratorNode("generator");
         ErrorableNode normalNode = new ErrorableNode("normal-node", false);
         CollectorNode outCollector = new CollectorNode("out-collector");
         CollectorNode errorCollector = new CollectorNode("error-collector");
 
         Flow flow = new Flow("test-flow");
-        flow.addNode(normalNode)
+        flow.addNode(generator)
+                .addNode(normalNode)
                 .addNode(outCollector)
                 .addNode(errorCollector)
-                .connect("normal-node", "out", "out-collector", "in")
+                .connect("generator",   "out",   "normal-node",     "in")
+                .connect("normal-node", "out",   "out-collector",   "in")
                 .connect("normal-node", "error", "error-collector", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
         engine.startFlow("test-flow");
 
-        normalNode.process(new Message(new HashMap<>(Map.of("value", 1))));
+        generator.generate("value", 1);
         Thread.sleep(300);
 
         assertEquals(1, outCollector.getCollected().size());
@@ -136,23 +144,26 @@ class ErrorHandlerNodeTest {
     @DisplayName("ErrorHandlerNode 수신 - ErrorHandlerNode가 에러 메시지를 수신하고 처리")
     void errorHandlerNodeReceiveTest() throws Exception {
 
+        GeneratorNode generator = new GeneratorNode("generator");
         ErrorableNode errorSource = new ErrorableNode("error-source", true);
         ErrorableNode retryTarget = new ErrorableNode("retry-target", false);
         ErrorHandlerNode handler = new ErrorHandlerNode("handler", retryTarget, 1);
         CollectorNode outCollector = new CollectorNode("out-collector");
 
         Flow flow = new Flow("test-flow");
-        flow.addNode(errorSource)
+        flow.addNode(generator)
+                .addNode(errorSource)
                 .addNode(handler)
                 .addNode(outCollector)
-                .connect("error-source", "error", "handler", "in")
-                .connect("handler", "out", "out-collector", "in");
+                .connect("generator",    "out",   "error-source", "in")
+                .connect("error-source", "error", "handler",      "in")
+                .connect("handler",      "out",   "out-collector","in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(flow);
         engine.startFlow("test-flow");
 
-        errorSource.process(new Message(new HashMap<>(Map.of("value", 1))));
+        generator.generate("value", 1);
         Thread.sleep(300);
 
         assertFalse(outCollector.getCollected().isEmpty());

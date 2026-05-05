@@ -80,7 +80,12 @@ public class FlowEngine {
                         Message msg = conn.poll();
 
                         if(Objects.nonNull(msg)) {
-                            targetNode.process(msg);
+                            try {
+                                targetNode.process(msg);
+                            } catch (Exception e) {
+                                log.error("[Worker] {} 처리 중 예외 발생: {}", targetNode.getId(), e.getMessage());
+                                // 워커는 죽지 않고 계속.
+                            }
                         }
                     }
                 }, "Worker-" + targetNode.getId() + "-" + flowId);

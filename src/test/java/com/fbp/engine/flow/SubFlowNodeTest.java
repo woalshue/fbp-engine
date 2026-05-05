@@ -7,6 +7,7 @@ import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.CollectorNode;
 import com.fbp.engine.node.FilterNode;
+import com.fbp.engine.node.GeneratorNode;
 import com.fbp.engine.node.PrintNode;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.JsonFlowParser;
@@ -188,19 +189,22 @@ class SubFlowNodeTest {
         Flow internalFlow = new Flow("internal-flow");
         internalFlow.addNode(errorNode);
 
+        GeneratorNode generator = new GeneratorNode("generator");
         SubFlowNode subFlow = new SubFlowNode("sub", internalFlow, "error-node", "error-node");
         CollectorNode errorCollector = new CollectorNode("error-collector");
 
         Flow mainFlow = new Flow("main-flow");
-        mainFlow.addNode(subFlow)
+        mainFlow.addNode(generator)
+                .addNode(subFlow)
                 .addNode(errorCollector)
+                .connect("generator", "out", "sub", "in")
                 .connect("sub", "error", "error-collector", "in");
 
         FlowEngine engine = new FlowEngine();
         engine.register(mainFlow);
         engine.startFlow("main-flow");
 
-        subFlow.process(new Message(new HashMap<>(Map.of("value", 1))));
+        generator.generate("value", 1);
         Thread.sleep(500);
 
         assertFalse(errorCollector.getCollected().isEmpty());

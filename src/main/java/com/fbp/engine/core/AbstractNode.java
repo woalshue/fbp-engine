@@ -99,14 +99,11 @@ public abstract class AbstractNode implements Node {
                 errorPayload.put("timestamp", System.currentTimeMillis());
                 errorPort.send(new Message(errorPayload));
             }
+
+            throw e;
         }
 
         log.info("[{}] processed message.", this.id);
-    }
-
-    @Override
-    public void processWithException(Message message) throws Exception {
-        onProcess(message); // 예외 그대로 던짐
     }
 
     @Override

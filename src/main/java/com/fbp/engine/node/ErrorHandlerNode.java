@@ -52,8 +52,7 @@ public class ErrorHandlerNode extends AbstractNode {
                 attempts++;
                 log.info("[{}] 재시도 {}/{}: nodeId = {}", getId(), attempts, this.maxRetries, message.get("nodeId"));
 
-//                this.targetNode.process(originalMessage);
-                this.targetNode.processWithException(originalMessage); // 변경함
+                this.targetNode.process(originalMessage);
 
                 // 재시도 성공
                 log.info("[{}] 재시도 성공: {}/{}", getId(), attempts, this.maxRetries);
