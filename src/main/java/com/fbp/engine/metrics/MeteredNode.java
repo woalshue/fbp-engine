@@ -42,6 +42,11 @@ public class MeteredNode implements Node {
     }
 
     @Override
+    public void processWithException(Message message) throws Exception {
+        this.delegate.processWithException(message);
+    }
+
+    @Override
     public void initialize() {
         this.delegate.initialize();
     }

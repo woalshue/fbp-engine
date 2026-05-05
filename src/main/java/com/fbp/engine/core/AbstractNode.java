@@ -63,7 +63,7 @@ public abstract class AbstractNode implements Node {
         OutputPort outputPort = this.outputPorts.get(portName);
 
         if(Objects.isNull(outputPort)) {
-            log.warn("[{}] 포트 '{}'가 존재하지 않아 메시지를 전다랗ㄹ . 없습니다.", this.id, portName);
+            log.warn("[{}] 포트 '{}'가 존재하지 않아 메시지를 전달할 수 없습니다.", this.id, portName);
         }
 
         if(Objects.nonNull(outputPort)) {
@@ -83,9 +83,30 @@ public abstract class AbstractNode implements Node {
     public final void process(Message message) {
         log.info("[{}] processing message: {}", this.id, message.getPayload());
 
-        onProcess(message);
+        try {
+            onProcess(message);
+        } catch (Exception e) {
+            log.error("[{}] 처리 중 에러 발생: {}", this.id, e.getMessage());
+
+            OutputPort errorPort = this.outputPorts.get("error");
+
+            if(Objects.nonNull(errorPort)) {
+                Map<String, Object> errorPayload = new HashMap<>();
+                errorPayload.put("nodeId", this.id);
+                errorPayload.put("errorMessage", e.getMessage());
+                errorPayload.put("errorType", e.getClass().getSimpleName());
+                errorPayload.put("originalPayload", message.getPayload());
+                errorPayload.put("timestamp", System.currentTimeMillis());
+                errorPort.send(new Message(errorPayload));
+            }
+        }
 
         log.info("[{}] processed message.", this.id);
+    }
+
+    @Override
+    public void processWithException(Message message) throws Exception {
+        onProcess(message); // 예외 그대로 던짐
     }
 
     @Override

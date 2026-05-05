@@ -37,6 +37,11 @@ class DefaultInputPortTest {
             }
 
             @Override
+            public void processWithException(Message message) throws Exception {
+                processCalled.set(true);
+            }
+
+            @Override
             public void initialize() {
 
             }

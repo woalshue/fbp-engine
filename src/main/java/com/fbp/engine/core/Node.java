@@ -8,6 +8,8 @@ public interface Node {
 
     void process(Message message);
 
+    void processWithException(Message message) throws Exception;
+
     void initialize();
 
     void shutdown();
