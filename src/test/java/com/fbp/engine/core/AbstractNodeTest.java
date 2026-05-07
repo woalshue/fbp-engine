@@ -93,7 +93,7 @@ class AbstractNodeTest {
         this.testNode.addOutputPortExpose("out");
 
         // 커넥션 생성
-        Connection connection = new Connection("testConnection");
+        LocalConnection connection = new LocalConnection("testConnection");
 
         // out 출력 포트 가져와서 커넥션과 연결
         this.testNode.getOutputPort("out").connect(connection);

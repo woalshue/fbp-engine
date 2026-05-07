@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.core.Flow;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.message.Message;
@@ -111,7 +111,7 @@ class MqttSubscriberNodeTest {
         engine.startFlow("testFlow1");
 
         Thread worker = createWorker(
-                flow.getConnections().getFirst(),
+                (LocalConnection) flow.getConnections().getFirst(),
                 collector,
                 "Worker-Collector"
         );
@@ -147,7 +147,7 @@ class MqttSubscriberNodeTest {
         engine.startFlow("testFlow2");
 
         Thread worker = createWorker(
-                flow.getConnections().getFirst(),
+                (LocalConnection) flow.getConnections().getFirst(),
                 collector,
                 "Worker-Collector"
         );
@@ -198,7 +198,7 @@ class MqttSubscriberNodeTest {
     }
 
     // 헬퍼 메서드
-    private Thread createWorker(Connection conn, CollectorNode node, String name) {
+    private Thread createWorker(LocalConnection conn, CollectorNode node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

@@ -24,7 +24,7 @@ class FlowDefinitionTest {
                 new ConnectionDefinition("sensor:out", "rule:in")
         );
 
-        this.definition = new FlowDefinition("flow", "테스트", null, nodes, connections);
+        this.definition = new FlowDefinition("flow", "테스트", null, nodes, connections, null);
     }
 
     @Test

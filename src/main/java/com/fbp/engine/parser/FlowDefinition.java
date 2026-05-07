@@ -13,9 +13,10 @@ public class FlowDefinition {
     private final String description;
     private final List<NodeDefinition> nodes;
     private final List<ConnectionDefinition> connections;
+    private final TransportDefinition transport;
 
     public FlowDefinition(String id, String name, String description,
-                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections) {
+                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections, TransportDefinition transport) {
         this.id = id;
         this.name = name;
         this.description = description;
@@ -23,6 +24,12 @@ public class FlowDefinition {
         // 생성 후 노드/연결 목록 수정 불가 (unmodifiable)
         this.nodes = Collections.unmodifiableList(nodes);
         this.connections = Collections.unmodifiableList(connections);
+
+        this.transport = transport; // 널이면 LocalConnection 사용
+    }
+
+    public boolean isMqttTransport() {
+        return Objects.nonNull(this.transport) && "mqtt".equals(this.transport.getType());
     }
 
     // id로 특정 노드 정의 조회

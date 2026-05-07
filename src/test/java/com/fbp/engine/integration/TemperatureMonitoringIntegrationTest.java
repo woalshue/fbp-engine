@@ -1,6 +1,7 @@
 package com.fbp.engine.integration;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.CollectorNode;
 import com.fbp.engine.node.TemperatureSensorNode;
@@ -57,7 +58,7 @@ class TemperatureMonitoringIntegrationTest {
             else if (targetPort == normalCollector.getInputPort("in")) targetNode = normalCollector;
 
             if (targetNode != null) {
-                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+                Thread worker = createWorker((LocalConnection) conn, targetNode, "Worker-" + targetNode.getId());
                 worker.start();
                 workers.add(worker);
             }
@@ -93,7 +94,7 @@ class TemperatureMonitoringIntegrationTest {
         assertTrue(totalProcessed >= 15);
     }
 
-    private static Thread createWorker(Connection conn, Node node, String name) {
+    private static Thread createWorker(LocalConnection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

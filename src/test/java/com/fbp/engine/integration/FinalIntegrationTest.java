@@ -1,6 +1,7 @@
 package com.fbp.engine.integration;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.*;
 import org.junit.jupiter.api.DisplayName;
@@ -82,7 +83,7 @@ class FinalIntegrationTest {
             }
 
             if (targetNode != null) {
-                Thread worker = createWorker(conn, targetNode, "Worker-" + targetNode.getId());
+                Thread worker = createWorker((LocalConnection) conn, targetNode, "Worker-" + targetNode.getId());
                 worker.start();
                 workers.add(worker);
             }
@@ -142,7 +143,7 @@ class FinalIntegrationTest {
         }
     }
 
-    private static Thread createWorker(Connection conn, Node node, String name) {
+    private static Thread createWorker(LocalConnection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

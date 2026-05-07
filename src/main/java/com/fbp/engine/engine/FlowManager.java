@@ -1,9 +1,6 @@
 package com.fbp.engine.engine;
 
-import com.fbp.engine.core.AbstractNode;
-import com.fbp.engine.core.Flow;
-import com.fbp.engine.core.FlowEngine;
-import com.fbp.engine.core.Node;
+import com.fbp.engine.core.*;
 import com.fbp.engine.parser.ConnectionDefinition;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.FlowParserException;
@@ -42,11 +39,17 @@ public class FlowManager {
     private final FlowEngine engine;
     private final NodeRegistry registry;
     private final Map<String, FlowEntry> flows = new LinkedHashMap<>(); // FlowDefinition의 id, FlowEntry
+    private final BridgeConnectionFactory connectionFactory;
 
-    public FlowManager(FlowEngine engine, NodeRegistry registry) {
-
+    public FlowManager(FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory) {
         this.engine = engine;
         this.registry = registry;
+        this.connectionFactory = connectionFactory;
+    }
+
+    // 기존 생성자 유지 (하위 호환) - connectionFactory 없으면 LocalConnection만 사용
+    public FlowManager(FlowEngine engine, NodeRegistry registry) {
+        this(engine, registry, null);
     }
 
     // FlowDefinition -> Flow 생성 -> 등록, 실행
@@ -93,6 +96,8 @@ public class FlowManager {
     public void stop(String flowId) {
 
         FlowEntry entry = this.getEntry(flowId);
+
+        entry.getFlow().getConnections().forEach(Connection::close); // 브릿지 연결 구독 해지
         entry.getFlow().shutdown();
         entry.setStatus(FlowStatus.STOPPED);
         this.engine.stopFlow(flowId); // 엔진 상태 싱크 맞추려고
@@ -101,6 +106,15 @@ public class FlowManager {
     public void restart(String flowId) {
 
         FlowEntry entry = this.getEntry(flowId);
+
+        try {
+            for(Connection conn : entry.getFlow().getConnections()) {
+                conn.resubscribe(); // 브릿지 연결 재구독
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("재구독 실패: " + e.getMessage(),e);
+        }
+
         this.engine.startFlow(flowId);
         entry.setStatus(FlowStatus.RUNNING);
     }
@@ -115,6 +129,11 @@ public class FlowManager {
 
         this.engine.stopFlow(flowId);
         this.flows.remove(flowId);
+
+        // 풀 정리
+        if(Objects.nonNull(this.connectionFactory)) {
+            this.connectionFactory.removePool(flowId);
+        }
     }
 
     private FlowEntry getEntry(String flowId) {
@@ -151,12 +170,24 @@ public class FlowManager {
             }
         }
 
-        // 연결
-        for (ConnectionDefinition conn : definition.getConnections()) {
-            flow.connect(
-                    conn.getSourceNodeId(), conn.getSourcePort(),
-                    conn.getTargetNodeId(), conn.getTargetPort()
-            );
+        // 연결 - connectionFactory가 있으면 factory 사용, 없으면 LocalConnection 자동 생성
+        for (ConnectionDefinition connDef : definition.getConnections()) {
+
+            if(Objects.nonNull(this.connectionFactory)) {
+
+                Connection connection = this.connectionFactory.create(connDef, definition);
+                flow.connect(
+                        connDef.getSourceNodeId(), connDef.getSourcePort(),
+                        connDef.getTargetNodeId(), connDef.getTargetPort(),
+                        connection
+                );
+
+            } else {
+                flow.connect(
+                        connDef.getSourceNodeId(), connDef.getSourcePort(),
+                        connDef.getTargetNodeId(), connDef.getTargetPort()
+                );
+            }
         }
 
         return flow;

@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.core.Flow;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.message.Message;
@@ -119,7 +119,7 @@ class ModbusWriterNodeTest {
         engine.register(flow);
         engine.startFlow("testFlow");
 
-        Thread worker = this.createWorker(flow.getConnections().getFirst(), collector, "Worker-WriterResult");
+        Thread worker = this.createWorker((LocalConnection) flow.getConnections().getFirst(), collector, "Worker-WriterResult");
         worker.start();
 
         // 25.5 전송
@@ -170,7 +170,7 @@ class ModbusWriterNodeTest {
         return config;
     }
 
-    private Thread createWorker(Connection conn, CollectorNode collector, String name) {
+    private Thread createWorker(LocalConnection conn, CollectorNode collector, String name) {
         return new Thread(() -> {
             while(!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

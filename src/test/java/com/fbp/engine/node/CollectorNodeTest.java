@@ -1,14 +1,9 @@
 package com.fbp.engine.node;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
-import com.fbp.engine.core.Connection;
-import com.fbp.engine.core.Flow;
-import com.fbp.engine.core.FlowEngine;
-import com.fbp.engine.core.Node;
+import com.fbp.engine.core.*;
 import com.fbp.engine.message.Message;
-import com.fbp.engine.node.CollectorNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -96,7 +91,7 @@ class CollectorNodeTest {
 
         for (Connection conn : flow.getConnections()) {
             if (conn.getTarget() == collectorNode.getInputPort("in")) {
-                Thread worker = createWorker(conn, collectorNode, "Worker-Collector");
+                Thread worker = createWorker((LocalConnection) conn, collectorNode, "Worker-Collector");
                 worker.start();
             }
         }
@@ -111,7 +106,7 @@ class CollectorNodeTest {
         assertEquals("hello", results.getFirst().get("data"));
     }
 
-    private static Thread createWorker(Connection conn, Node node, String name) {
+    private static Thread createWorker(LocalConnection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

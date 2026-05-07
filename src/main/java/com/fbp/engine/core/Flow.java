@@ -15,7 +15,8 @@ public class Flow {
     private final List<ConnectMeta> connectMetas = new ArrayList<>();
 
     // 내부적으로만 쓸 연결 메타데이터
-    private record ConnectMeta(String sourceNodeId, String targetNodeId) {}
+    private record ConnectMeta(String sourceNodeId, String targetNodeId) {
+    }
 
     public Flow(String id) {
         this.id = Objects.requireNonNull(id, "Flow ID는 null일 수 없습니다");
@@ -37,8 +38,20 @@ public class Flow {
         return this;
     }
 
+    // 기존 4개 파라미터 버전 - LocalConnection 자동 생성
+    public Flow connect(String sourceNodeId, String sourcePort,
+                        String targetNodeId, String targetPort) {
+
+        String connectionId = String.format("%s:%s->%s:%s",
+                sourceNodeId, sourcePort, targetNodeId, targetPort);
+        LocalConnection connection = new LocalConnection(connectionId);
+
+        return connect(sourceNodeId, sourcePort, targetNodeId, targetPort, connection);
+    }
+
     // 연결 생성 (return this)
-    public Flow connect(String sourceNodeId, String sourcePort, String targetNodeId, String targetPort) {
+    public Flow connect(String sourceNodeId, String sourcePort,
+                        String targetNodeId, String targetPort, Connection connection) {
 
         if (Objects.isNull(sourceNodeId) || sourceNodeId.isBlank() ||
                 Objects.isNull(sourcePort) || sourcePort.isBlank() ||
@@ -75,13 +88,12 @@ public class Flow {
             throw new IllegalArgumentException(targetNodeId + " 노드에 입력 포트가 없습니다: " + targetPort);
         }
 
-        // "소스ID:포트->대상ID:포트"
-        String connectionId = String.format("%s:%s->%s:%s", sourceNodeId, sourcePort, targetNodeId, targetPort);
-        Connection connection = new Connection(connectionId);
+//        // "소스ID:포트->대상ID:포트"
+//        String connectionId = String.format("%s:%s->%s:%s", sourceNodeId, sourcePort, targetNodeId, targetPort);
+//        LocalConnection connection = new LocalConnection(connectionId);
 
         out.connect(connection);
         connection.setTarget(in);
-
         this.connections.add(connection);
 
         return this;
@@ -116,21 +128,21 @@ public class Flow {
         List<String> errors = new ArrayList<>();
 
         // 노드가 0개이면 에러
-        if(this.nodes.isEmpty()) {
+        if (this.nodes.isEmpty()) {
             errors.add("에러: Flow에 등록된 노드가 0개입니다.");
         }
 
         // 잘못된 노드 ID로 connect() 시 에러 (이미 예외가 발생하겠지만, validate()에서도 재확인)
         // 저장해둔 ID들이 실제 nodes 맵에 존재하는지
-        for(ConnectMeta connectMeta : connectMetas) {
+        for (ConnectMeta connectMeta : connectMetas) {
 
             // 소스 노드 아이디 확인
-            if(!this.nodes.containsKey(connectMeta.sourceNodeId)) {
+            if (!this.nodes.containsKey(connectMeta.sourceNodeId)) {
                 errors.add("에러: 존재하지 않는 소스 노드 ID -> " + connectMeta.sourceNodeId);
             }
 
             // 대상 노드 아이디 확인
-            if(!this.nodes.containsKey(connectMeta.targetNodeId)) {
+            if (!this.nodes.containsKey(connectMeta.targetNodeId)) {
                 errors.add("에러: 존재하지 않는 대상 노드 ID -> " + connectMeta.targetNodeId);
             }
         }
@@ -139,15 +151,15 @@ public class Flow {
         Map<String, String> nodeStates = new HashMap<>(); // 모든 노드의 상태를 관리할 맵
 
         // 기본값 UNVISITED 로 세팅
-        for(String nodeId : this.nodes.keySet()) {
+        for (String nodeId : this.nodes.keySet()) {
             nodeStates.put(nodeId, "UNVISITED");
         }
 
-        for(String nodeId : nodes.keySet()) {
+        for (String nodeId : nodes.keySet()) {
 
-            if("UNVISITED".equals(nodeStates.get(nodeId))) {
+            if ("UNVISITED".equals(nodeStates.get(nodeId))) {
 
-                if(hasCycleDfs(nodeId, nodeStates)) {
+                if (hasCycleDfs(nodeId, nodeStates)) {
                     errors.add("에러: Flow 내에 순환 참조 탐지되었습니다.");
                     break; // 순환 하나라도 발견되면 중단
                 }
@@ -157,33 +169,61 @@ public class Flow {
         return errors;
     }
 
+//    private boolean hasCycleDfs(String currentId, Map<String, String> nodeStates) {
+//
+//        // 현재 노드 방문중 상태로
+//        nodeStates.put(currentId, "VISITING");
+//
+//        // 현재 노드에서 출발하는 모든 연결 확인
+//        for (Connection connection : this.connections) {
+//
+//            // 커넥션 ID에서 소스 노드 ID 추출 (timer:out->logger:in 에서 timer 추출)
+//            String sourceNodeId = connection.getId().split(":")[0];
+//
+//            if(sourceNodeId.equals(currentId)) {
+//
+//                // 대상 노드 ID 추출 (timer:out->logger:in 에서 logger 추출)
+//                String targetNodeId = connection.getId().split(">")[1].split(":")[0];
+//
+//                String targetState = nodeStates.get(targetNodeId);
+//
+//                // 방문중인 노드를 다시 만났다면 순환 발생
+//                if("VISITING".equals(targetState)) {
+//                    return true;
+//                }
+//
+//                // 아직 방문하지 않은 노드라면 재귀적으로 탐색
+//                if("UNVISITED".equals(targetState)) {
+//
+//                    if(hasCycleDfs(targetNodeId, nodeStates)) {
+//                        return true;
+//                    }
+//                }
+//            }
+//        }
+//
+//        // 현재 노드에서 계속 나아가는 모든 경로에 순환이 없으면 방문완료 처리
+//        nodeStates.put(currentId, "VISITED");
+//
+//        return false;
+//    }
+
     private boolean hasCycleDfs(String currentId, Map<String, String> nodeStates) {
 
         // 현재 노드 방문중 상태로
         nodeStates.put(currentId, "VISITING");
 
         // 현재 노드에서 출발하는 모든 연결 확인
-        for (Connection connection : this.connections) {
+        for (ConnectMeta meta : this.connectMetas) {
+            if(meta.sourceNodeId.equals(currentId)) {
+                String targetState = nodeStates.get(meta.targetNodeId());
 
-            // 커넥션 ID에서 소스 노드 ID 추출 (timer:out->logger:in 에서 timer 추출)
-            String sourceNodeId = connection.getId().split(":")[0];
-
-            if(sourceNodeId.equals(currentId)) {
-
-                // 대상 노드 ID 추출 (timer:out->logger:in 에서 logger 추출)
-                String targetNodeId = connection.getId().split(">")[1].split(":")[0];
-
-                String targetState = nodeStates.get(targetNodeId);
-
-                // 방문중인 노드를 다시 만났다면 순환 발생
                 if("VISITING".equals(targetState)) {
                     return true;
                 }
 
-                // 아직 방문하지 않은 노드라면 재귀적으로 탐색
                 if("UNVISITED".equals(targetState)) {
-
-                    if(hasCycleDfs(targetNodeId, nodeStates)) {
+                    if(hasCycleDfs(meta.targetNodeId(), nodeStates)) {
                         return true;
                     }
                 }

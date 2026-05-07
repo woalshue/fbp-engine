@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,12 +15,12 @@ import static org.mockito.Mockito.*;
 class CounterNodeTest {
 
     private CounterNode counterNode;
-    private Connection mockConn;
+    private LocalConnection mockConn;
 
     @BeforeEach
     void setUp() {
         this.counterNode = new CounterNode("counter");
-        this.mockConn = mock(Connection.class);
+        this.mockConn = mock(LocalConnection.class);
 
         this.counterNode.getOutputPort("out").connect(this.mockConn);
     }

@@ -1,13 +1,10 @@
 package com.fbp.engine.runner;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import com.fbp.engine.node.*;
 //import com.fbp.engine.node.GeneratorNode;
-import com.fbp.engine.protocol.ModbusException;
-import com.fbp.engine.protocol.ModbusTcpClient;
-import com.fbp.engine.protocol.ModbusTcpSimulator;
-import lombok.extern.java.Log;
 import lombok.extern.slf4j.Slf4j;
 import org.eclipse.paho.mqttv5.client.MqttClient;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
@@ -2380,7 +2377,7 @@ public class Main {
         }
     }
 
-    private static Thread createWorker(Connection conn, Node node, String name) {
+    private static Thread createWorker(LocalConnection conn, Node node, String name) {
         return new Thread(() -> {
             while (!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

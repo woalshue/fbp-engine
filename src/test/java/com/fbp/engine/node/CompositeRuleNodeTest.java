@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -131,8 +131,8 @@ class CompositeRuleNodeTest {
     }
 
     private void connectPorts(CompositeRuleNode node) {
-        Connection matchConn = new Connection("match-conn");
-        Connection mismatchConn = new Connection("mismatch-conn");
+        LocalConnection matchConn = new LocalConnection("match-conn");
+        LocalConnection mismatchConn = new LocalConnection("mismatch-conn");
 
         node.getOutputPort("match").connect(matchConn);
         node.getOutputPort("mismatch").connect(mismatchConn);
@@ -141,7 +141,7 @@ class CompositeRuleNodeTest {
         this.startWorker(mismatchConn, this.mismatchCollector, "Worker-Mismatch-" + node.getId());
     }
 
-    private void startWorker(Connection conn, CollectorNode collector, String name) {
+    private void startWorker(LocalConnection conn, CollectorNode collector, String name) {
         Thread worker = new Thread(() -> {
             while(!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

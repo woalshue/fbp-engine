@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,12 +14,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class HumiditySensorNodeTest {
 
     private HumiditySensorNode humSensor;
-    private Connection connection;
+    private LocalConnection connection;
 
     @BeforeEach
     void setUp() {
         this.humSensor = new HumiditySensorNode("humSensor", 30.0, 90.0); // 범위 30 - 90
-        this.connection = new Connection("test-out");
+        this.connection = new LocalConnection("test-out");
 
         this.humSensor.getOutputPort("out").connect(this.connection);
     }

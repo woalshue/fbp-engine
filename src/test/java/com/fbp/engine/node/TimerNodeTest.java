@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,13 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class TimerNodeTest {
 
     private TimerNode timerNode;
-    private Connection connection;
+    private LocalConnection connection;
     private final long INTERVAL = 500L;
 
     @BeforeEach
     void setUp() {
         this.timerNode = new TimerNode("timer", INTERVAL); // 500ms 주기의 타이머 노드 생성
-        this.connection = new Connection("testConnection", 10);
+        this.connection = new LocalConnection("testConnection", 10);
 
         // 타이머의 out 포트를 커넥션에 연결
         this.timerNode.getOutputPort("out").connect(connection);

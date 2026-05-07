@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,12 +16,12 @@ import static org.mockito.Mockito.*;
 class GeneratorNodeTest {
 
     private GeneratorNode generatorNode;
-    private Connection mockConnection;
+    private LocalConnection mockConnection;
 
     @BeforeEach
     void setUp() {
         this.generatorNode = new GeneratorNode("test-genNode");
-        this.mockConnection = mock(Connection.class); // 커넥션을 모킹해서 내부에서 블로킹 되는 로직 피하기
+        this.mockConnection = mock(LocalConnection.class); // 커넥션을 모킹해서 내부에서 블로킹 되는 로직 피하기
 
         this.generatorNode.getOutputPort("out").connect(this.mockConnection);
 

@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,12 +14,12 @@ import java.util.Map;
 class LogNodeTest {
 
     private LogNode logNode;
-    private Connection outConn;
+    private LocalConnection outConn;
 
     @BeforeEach
     void setUp() {
         this.logNode = new LogNode("testId");
-        this.outConn = new Connection("testConn");
+        this.outConn = new LocalConnection("testConn");
 
         // ? -> logNode -> outConn
         this.logNode.getOutputPort("out").connect(outConn);
@@ -50,7 +50,7 @@ class LogNodeTest {
         LogNode middleLogNode = new LogNode("logNode");
         PrintNode printNode = new PrintNode("printNode");
 
-        Connection conn2 = new Connection("conn2");
+        LocalConnection conn2 = new LocalConnection("conn2");
 
         middleLogNode.getOutputPort("out").connect(conn2);
         conn2.setTarget(printNode.getInputPort("in"));

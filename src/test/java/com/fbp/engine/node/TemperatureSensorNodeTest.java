@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,12 +16,12 @@ import java.util.Map;
 class TemperatureSensorNodeTest {
 
     private TemperatureSensorNode tempSensor;
-    private Connection mockConn;
+    private LocalConnection mockConn;
 
     @BeforeEach
     void setup() {
         this.tempSensor = new TemperatureSensorNode("tempSensor", 20, 50);
-        this.mockConn = mock(Connection.class);
+        this.mockConn = mock(LocalConnection.class);
 
         this.tempSensor.getOutputPort("out").connect(this.mockConn);
     }

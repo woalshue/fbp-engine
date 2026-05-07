@@ -59,6 +59,15 @@ public class JsonFlowParser implements FlowParser {
         String id = root.get("id").asText();
         String name = root.has("name") ? root.get("name").asText() : null;
         String description = root.has("description") ? root.get("description").asText() : null;
+        TransportDefinition transport = null;
+        if(root.has("transport")) {
+            JsonNode transportJson = root.get("transport");
+            String type = transportJson.has("type") ? transportJson.get("type").asText() : "local";
+            String broker = transportJson.has("broker") ? transportJson.get("broker").asText() : null;
+            int qos = transportJson.has("qos") ? transportJson.get("qos").asInt() : 1;
+
+            transport = new TransportDefinition(type, broker,qos);
+        }
 
         // 노드 파싱
         List<NodeDefinition> nodes = new ArrayList<>(); // 실제 NodeDefinition 저장
@@ -95,8 +104,9 @@ public class JsonFlowParser implements FlowParser {
             for (JsonNode connJson : root.get("connections")) {
                 String from = connJson.get("from").asText();
                 String to = connJson.get("to").asText();
+                String connTransport = connJson.has("transport") ? connJson.get("transport").asText() : null;
 
-                ConnectionDefinition conn = new ConnectionDefinition(from, to);
+                ConnectionDefinition conn = new ConnectionDefinition(from, to, connTransport);
 
                 // 존재하지 않는 노드 참조하고 있지는 않은지 검증
                 if (!nodeIds.contains(conn.getSourceNodeId())) {
@@ -111,6 +121,6 @@ public class JsonFlowParser implements FlowParser {
             }
         }
 
-        return new FlowDefinition(id, name, description, nodes, connections);
+        return new FlowDefinition(id, name, description, nodes, connections, transport);
     }
 }

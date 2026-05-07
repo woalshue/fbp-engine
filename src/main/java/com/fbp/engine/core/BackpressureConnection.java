@@ -8,7 +8,7 @@ import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 
 @Slf4j
-public class BackpressureConnection extends Connection {
+public class BackpressureConnection extends LocalConnection {
 
     @Getter
     private volatile BackpressureStrategy strategy;

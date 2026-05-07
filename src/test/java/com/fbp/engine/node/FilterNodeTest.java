@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FilterNodeTest {
 
-    private Connection connection;
+    private LocalConnection connection;
     private FilterNode filterNode;
     private final String targetKey = "temperature";
     private final double threshold = 30.0;
@@ -22,7 +22,7 @@ class FilterNodeTest {
     void setUp() {
         this.filterNode = new FilterNode("temp-filter", this.targetKey, this.threshold);
 
-        this.connection = new Connection("out-conn");
+        this.connection = new LocalConnection("out-conn");
 
         this.filterNode.getOutputPort("out").connect(connection);
     }

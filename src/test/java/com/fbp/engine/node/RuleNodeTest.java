@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -102,8 +102,8 @@ class RuleNodeTest {
 
     // RuleNode의 match / mismatch 포트를 CollectorNode에 연결
     private void connectPorts(RuleNode rule) {
-        Connection matchConn = new Connection("match-conn");
-        Connection mismatchConn = new Connection("mismatch-conn");
+        LocalConnection matchConn = new LocalConnection("match-conn");
+        LocalConnection mismatchConn = new LocalConnection("mismatch-conn");
 
         rule.getOutputPort("match").connect(matchConn);
         rule.getOutputPort("mismatch").connect(mismatchConn);
@@ -112,7 +112,7 @@ class RuleNodeTest {
         this.startWorker(mismatchConn, this.mismatchCollector, "Worker-Mismatch");
     }
 
-    private void startWorker(Connection conn, CollectorNode collector, String name) {
+    private void startWorker(LocalConnection conn, CollectorNode collector, String name) {
         Thread worker = new Thread(() -> {
             while(!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

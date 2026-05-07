@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,16 +14,16 @@ import static org.mockito.Mockito.*;
 class SplitNodeTest {
 
     private SplitNode splitNode;
-    private Connection matchConn;
-    private Connection mismatchConn;
+    private LocalConnection matchConn;
+    private LocalConnection mismatchConn;
     private final String KEY = "temp";
     private final double THRESHOLD = 30.0;
 
     @BeforeEach
     void setUp() {
         this.splitNode = new SplitNode("splitter", KEY, THRESHOLD);
-        this.matchConn = mock(Connection.class);
-        this.mismatchConn = mock(Connection.class);
+        this.matchConn = mock(LocalConnection.class);
+        this.mismatchConn = mock(LocalConnection.class);
 
         this.splitNode.getOutputPort("match").connect(this.matchConn);
         this.splitNode.getOutputPort("mismatch").connect(this.mismatchConn);

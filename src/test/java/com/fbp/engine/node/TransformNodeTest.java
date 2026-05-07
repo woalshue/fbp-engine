@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,11 +18,11 @@ import static org.mockito.Mockito.*;
 class TransformNodeTest {
 
     private TransformNode transformNode;
-    private Connection connection;
+    private LocalConnection connection;
 
     @BeforeEach
     void setUp() {
-        this.connection = new Connection("test-out");
+        this.connection = new LocalConnection("test-out");
     }
 
     @Test
@@ -53,7 +53,7 @@ class TransformNodeTest {
         // 무조건 널 반환하는 변환 노드
         TransformNode transformNodeNull = new TransformNode("noDeliver", msg -> null);
 
-        Connection mockConnection = mock(Connection.class);
+        LocalConnection mockConnection = mock(LocalConnection.class);
         transformNodeNull.getOutputPort("out").connect(mockConnection);
 
         Message inputMessage = new Message(new HashMap<>(Map.of("value", 100)));

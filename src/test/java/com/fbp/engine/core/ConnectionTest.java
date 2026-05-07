@@ -15,13 +15,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ConnectionTest {
 
-    private Connection connection;
+    private LocalConnection connection;
 //    private List<Message> receiveMessages;
 //    private InputPort mockInputPort;
 
     @BeforeEach
     void setUp() {
-        this.connection = new Connection("test-conn", 100); // 버퍼 100
+        this.connection = new LocalConnection("test-conn", 100); // 버퍼 100
 //        this.receiveMessages = new ArrayList<>();
 //
 //        // 테스트용 익명 InputPort (수신된 메시지 리스트에 저장)
@@ -207,7 +207,7 @@ class ConnectionTest {
         // 버퍼 크기 2로 생성한 Connection에 3개 deliver 시도 → 3번째가 블로킹됨 (별도 스레드에서 확인)
 
         // 2개의 메시지만 담을 수 있는 작은 버퍼 가진 커넥션 생성
-        Connection smallConn = new Connection("small", 2);
+        LocalConnection smallConn = new LocalConnection("small", 2);
 
         CountDownLatch latch = new CountDownLatch(1);
 

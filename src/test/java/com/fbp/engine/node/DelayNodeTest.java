@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,12 +14,12 @@ import java.util.Map;
 class DelayNodeTest {
 
     private DelayNode delayNode;
-    private Connection mockConn;
+    private LocalConnection mockConn;
 
     @BeforeEach
     void setUp() {
         this.delayNode = new DelayNode("delayNode", 500); // 0.5초 지연
-        this.mockConn = mock(Connection.class);
+        this.mockConn = mock(LocalConnection.class);
 
         this.delayNode.getOutputPort("out").connect(this.mockConn);
     }

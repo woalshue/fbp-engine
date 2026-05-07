@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,14 +15,14 @@ import static org.mockito.Mockito.*;
 class ThresholdFilterNodeTest {
 
     private ThresholdFilterNode filter;
-    private Connection alertConn;
-    private Connection normalConn;
+    private LocalConnection alertConn;
+    private LocalConnection normalConn;
 
     @BeforeEach
     void setUp() {
         this.filter = new ThresholdFilterNode("test-filter", "temperature", 30.0);
-        this.alertConn = mock(Connection.class);
-        this.normalConn = mock(Connection.class);
+        this.alertConn = mock(LocalConnection.class);
+        this.normalConn = mock(LocalConnection.class);
 
         this.filter.getOutputPort("alert").connect(this.alertConn);
         this.filter.getOutputPort("normal").connect(this.normalConn);

@@ -27,7 +27,7 @@ class DefaultOutputPortTest {
     void singleConnectionSendTest() {
 
         // send() 하면 연결된 Connection에 메시지가 전달됨
-        Connection connection = new Connection("test-conn");
+        LocalConnection connection = new LocalConnection("test-conn");
         this.defaultOutputPort.connect(connection);
 
         this.defaultOutputPort.send(this.message);
@@ -41,8 +41,8 @@ class DefaultOutputPortTest {
     void multiConnectionSendTest() {
 
         // 2개의 Connection을 연결하고 send()하면 양쪽 모두 메시지를 수신
-        Connection conn1 = new Connection("test-conn1");
-        Connection conn2 = new Connection("test-conn2");
+        LocalConnection conn1 = new LocalConnection("test-conn1");
+        LocalConnection conn2 = new LocalConnection("test-conn2");
 
         this.defaultOutputPort.connect(conn1);
         this.defaultOutputPort.connect(conn2);

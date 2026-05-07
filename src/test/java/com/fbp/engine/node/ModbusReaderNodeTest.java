@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.core.Flow;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.message.Message;
@@ -108,7 +108,7 @@ class ModbusReaderNodeTest {
         engine.register(flow);
         engine.startFlow("testFlow");
 
-        Thread worker = this.createWorker(flow.getConnections().getFirst(), collector, "Worker-Collector");
+        Thread worker = this.createWorker((LocalConnection) flow.getConnections().getFirst(), collector, "Worker-Collector");
         worker.start();
 
         // 트리거 메시지 전송
@@ -165,7 +165,7 @@ class ModbusReaderNodeTest {
         engine.register(flow);
         engine.startFlow("testFlow");
 
-        Thread worker = this.createWorker(flow.getConnections().getFirst(), collector, "Worker-Collector");
+        Thread worker = this.createWorker((LocalConnection) flow.getConnections().getFirst(), collector, "Worker-Collector");
         worker.start();
 
         reader.process(new Message(new HashMap<>()));
@@ -205,7 +205,7 @@ class ModbusReaderNodeTest {
         engine.startFlow("testFlow");
 
 
-        Thread worker = this.createWorker(flow.getConnections().getFirst(), collector, "Worker-Error");
+        Thread worker = this.createWorker((LocalConnection) flow.getConnections().getFirst(), collector, "Worker-Error");
         worker.start();
 
         reader.process(new Message(new HashMap<>()));
@@ -245,7 +245,7 @@ class ModbusReaderNodeTest {
         return config;
     }
 
-    private Thread createWorker(Connection conn, CollectorNode collector, String name) {
+    private Thread createWorker(LocalConnection conn, CollectorNode collector, String name) {
         return new Thread(() -> {
             while(!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

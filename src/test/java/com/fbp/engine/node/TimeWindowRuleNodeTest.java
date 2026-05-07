@@ -1,6 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -108,8 +108,8 @@ class TimeWindowRuleNodeTest {
     }
 
     private void connectPorts(TimeWindowRuleNode node) {
-        Connection alertConn = new Connection("alert-conn");
-        Connection passConn = new Connection("pass-conn");
+        LocalConnection alertConn = new LocalConnection("alert-conn");
+        LocalConnection passConn = new LocalConnection("pass-conn");
 
         node.getOutputPort("alert").connect(alertConn);
         node.getOutputPort("pass").connect(passConn);
@@ -118,7 +118,7 @@ class TimeWindowRuleNodeTest {
         this.startWorker(passConn, this.passCollector, "Worker-Pass-" + node.getId());
     }
 
-    private void startWorker(Connection conn, CollectorNode collector, String name) {
+    private void startWorker(LocalConnection conn, CollectorNode collector, String name) {
         Thread worker = new Thread(() -> {
             while(!Thread.currentThread().isInterrupted()) {
                 Message msg = conn.poll();

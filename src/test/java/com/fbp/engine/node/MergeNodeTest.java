@@ -1,7 +1,6 @@
 package com.fbp.engine.node;
 
-import com.fbp.engine.core.Connection;
-import com.fbp.engine.core.OutputPort;
+import com.fbp.engine.core.LocalConnection;
 import com.fbp.engine.message.Message;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -18,13 +17,13 @@ import static org.mockito.Mockito.*;
 class MergeNodeTest {
 
     private MergeNode mergeNode;
-    private Connection mockConn;
+    private LocalConnection mockConn;
 
     @BeforeEach
     void setUp() {
 
         this.mergeNode = new MergeNode("test-merger");
-        this.mockConn = mock(Connection.class);
+        this.mockConn = mock(LocalConnection.class);
 
         this.mergeNode.getOutputPort("out").connect(this.mockConn);
     }

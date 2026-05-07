@@ -12,8 +12,14 @@ public class ConnectionDefinition {
     private final String sourcePort;
     private final String targetNodeId;
     private final String targetPort;
+    private final String transport; // 연결 별 transport override ("local", "mqtt", null이면 플로우 기본값 사용)
 
+    // 기본 생성자 (transport 없음 - 플로우 기본값 사용)
     public ConnectionDefinition(String from, String to) {
+        this(from, to, null);
+    }
+
+    public ConnectionDefinition(String from, String to, String transport) {
 
         String[] source = this.parseEndPoint(from);
         String[] target = this.parseEndPoint(to);
@@ -22,6 +28,7 @@ public class ConnectionDefinition {
         this.sourcePort = source[1];
         this.targetNodeId = target[0];
         this.targetPort = target[1];
+        this.transport = transport;
     }
 
     // lastIndexOf(':')로 마지막 콜론 기준 분리 -> 포트 이름에 : 이 포함되어도 문제 없도록 함
@@ -38,5 +45,14 @@ public class ConnectionDefinition {
                 endpoint.substring(0, lastColon),
                 endpoint.substring(lastColon + 1)
         };
+    }
+
+    // 연결 별 transport가 있으면 해당 값 사용, 없으면 플로우 기본값 사용
+    public boolean isLocal() {
+        return "local".equals(this.transport);
+    }
+
+    public boolean isMqtt() {
+        return "mqtt".equals(this.transport);
     }
 }
