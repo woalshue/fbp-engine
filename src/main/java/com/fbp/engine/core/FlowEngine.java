@@ -183,4 +183,10 @@ public class FlowEngine {
     public Map<String, Flow> getFlows() {
         return Collections.unmodifiableMap(this.flows);
     }
+
+    public List<Thread> getFlowWorkers(String flowId) {
+        return Collections.unmodifiableList(
+                this.flowWorkers.getOrDefault(flowId, Collections.emptyList())
+        );
+    }
 }

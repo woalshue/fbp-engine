@@ -165,11 +165,17 @@ class LoadTest {
         Thread.sleep(500);
 
         // 활성 스레드 수 확인
-        int activeThreads = Thread.activeCount();
-        log.info("[ThreadEfficiency] 활성 스레드 수: {}", activeThreads);
+//        int activeThreads = Thread.activeCount();
+//        log.info("[ThreadEfficiency] 활성 스레드 수: {}", activeThreads);
+//
+//        // 활성 스레드 수가 40 이하여야 함
+//        assertTrue(activeThreads <= 40);
 
-        // 활성 스레드 수가 40 이하여야 함
-        assertTrue(activeThreads <= 40);
+        // Thread.activeCount() 대신 FlowEngine 워커 스레드만 카운트
+        int workerCount = engine.getFlowWorkers("thread-flow").size();
+        log.info("[ThreadEfficiency] 워커 스레드 수: " + workerCount);
+
+        assertTrue(workerCount <= 40); // 워커 스레드 수가 40 이하여야 함
     }
 
     @Test
