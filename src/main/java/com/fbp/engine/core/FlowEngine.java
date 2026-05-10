@@ -70,33 +70,9 @@ public class FlowEngine {
         flow.initialize();
 
         // 워커 자동 생성
-        List<Thread> workers = new ArrayList<>();
         for(Connection conn : flow.getConnections()) {
-            if(conn.getTarget() instanceof DefaultInputPort dip) {
-                final Node targetNode = dip.getOwner();
-
-                Thread worker = new Thread(() -> {
-                    while(!Thread.currentThread().isInterrupted()) {
-                        Message msg = conn.poll();
-
-                        if(Objects.nonNull(msg)) {
-                            try {
-                                targetNode.process(msg);
-                            } catch (Exception e) {
-                                log.error("[Worker] {} 처리 중 예외 발생: {}", targetNode.getId(), e.getMessage());
-                                // 워커는 죽지 않고 계속.
-                            }
-                        }
-                    }
-                }, "Worker-" + targetNode.getId() + "-" + flowId);
-
-                worker.setDaemon(true);
-                worker.start();
-                workers.add(worker);
-            }
+            this.addWorker(flowId, conn);
         }
-
-        this.flowWorkers.put(flowId, workers);
 
         this.flowStates.put(flowId, State.RUNNING);
         this.state = State.RUNNING;
@@ -133,9 +109,55 @@ public class FlowEngine {
     private void stopWorkers(String flowId) {
         List<Thread> workers = this.flowWorkers.remove(flowId);
 
-        if(Objects.nonNull(workers)) {
+        if (Objects.nonNull(workers)) {
             workers.forEach(Thread::interrupt);
             log.debug("[Engine] 플로우 '{}' 워커 {}개 정지", flowId, workers.size());
+        }
+    }
+
+    public void addWorker(String flowId, Connection conn) {
+
+        if(conn.getTarget() instanceof DefaultInputPort dip) {
+
+            final Node targetNode = dip.getOwner();
+
+            Thread worker = new Thread(() -> {
+                while(!Thread.currentThread().isInterrupted()) {
+                    Message msg = conn.poll();
+
+                    if(Objects.nonNull(msg)) {
+                        try {
+                            targetNode.process(msg);
+                        } catch (Exception e) {
+                            log.error("[Worker] {} 처리 중 예외: {}", targetNode.getId(), e.getMessage());
+                        }
+                    }
+                }
+            }, "Worker-" + targetNode.getId() + "-" + flowId);
+
+            worker.setDaemon(true);
+            worker.start();
+            this.flowWorkers.computeIfAbsent(flowId, id -> new ArrayList<>())
+                    .add(worker);
+
+            log.debug("[Engine] 워커 추가: flowId = {}, nodeId = {}", flowId, targetNode.getId());
+        }
+    }
+
+    public void removeWorkers(String flowId, String nodeId) {
+        List<Thread> workers = this.flowWorkers.get(flowId);
+
+        if (Objects.nonNull(workers)) {
+            workers.removeIf(worker -> {
+                if (worker.getName().contains("Worker-" + nodeId)) {
+                    worker.interrupt();
+                    return true;
+                }
+
+                return false;
+            });
+
+            log.debug("[Engine] 노드 '{}' 워커 제거: flowId = {}", nodeId, flowId);
         }
     }
 

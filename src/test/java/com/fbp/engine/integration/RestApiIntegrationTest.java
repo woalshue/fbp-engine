@@ -3,6 +3,7 @@ package com.fbp.engine.integration;
 import com.fbp.engine.api.HttpApiServer;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.engine.FlowManager;
+import com.fbp.engine.engine.FlowPatchManager;
 import com.fbp.engine.metrics.MetricsCollector;
 import com.fbp.engine.node.PrintNode;
 import com.fbp.engine.registry.NodeRegistry;
@@ -49,7 +50,10 @@ class RestApiIntegrationTest {
         FlowEngine engine = new FlowEngine();
         this.flowManager = new FlowManager(engine, registry);
         this.collector = new MetricsCollector();
-        this.server = new HttpApiServer(PORT, this.flowManager, this.collector);
+
+        FlowPatchManager patchManager = new FlowPatchManager(this.flowManager, engine, registry);
+
+        this.server = new HttpApiServer(PORT, this.flowManager, this.collector, patchManager);
         this.server.start();
 
         this.client = HttpClient.newHttpClient();

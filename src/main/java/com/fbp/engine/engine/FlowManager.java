@@ -8,10 +8,17 @@ import com.fbp.engine.parser.NodeDefinition;
 import com.fbp.engine.registry.NodeRegistry;
 import com.fbp.engine.registry.NodeRegistryException;
 import lombok.Getter;
+import lombok.Setter;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.stream.Collectors;
 
-// 플로우 CRUD — 런타임 추가/조회/수정/삭제
+// 플로우 CRUD (생명주기) — 런타임 추가/조회/수정/삭제
+@Slf4j
 public class FlowManager {
 
     public enum FlowStatus {
@@ -22,17 +29,17 @@ public class FlowManager {
     private static class FlowEntry {
 
         private final Flow flow;
-        private final FlowDefinition definition;
+
+        @Setter
+        private FlowDefinition definition; // final 제거하고 세터 추가함
+
+        @Setter
         private FlowStatus status;
 
         FlowEntry(Flow flow, FlowDefinition definition) {
             this.flow = flow;
             this.definition = definition;
             this.status = FlowStatus.STOPPED;
-        }
-
-        void setStatus(FlowStatus status) {
-            this.status = status;
         }
     }
 
@@ -41,13 +48,14 @@ public class FlowManager {
     private final Map<String, FlowEntry> flows = new LinkedHashMap<>(); // FlowDefinition의 id, FlowEntry
     private final BridgeConnectionFactory connectionFactory;
 
+    // 생성자
     public FlowManager(FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory) {
         this.engine = engine;
         this.registry = registry;
         this.connectionFactory = connectionFactory;
     }
 
-    // 기존 생성자 유지 (하위 호환) - connectionFactory 없으면 LocalConnection만 사용
+    // 생성자
     public FlowManager(FlowEngine engine, NodeRegistry registry) {
         this(engine, registry, null);
     }
@@ -108,11 +116,11 @@ public class FlowManager {
         FlowEntry entry = this.getEntry(flowId);
 
         try {
-            for(Connection conn : entry.getFlow().getConnections()) {
+            for (Connection conn : entry.getFlow().getConnections()) {
                 conn.resubscribe(); // 브릿지 연결 재구독
             }
         } catch (Exception e) {
-            throw new RuntimeException("재구독 실패: " + e.getMessage(),e);
+            throw new RuntimeException("재구독 실패: " + e.getMessage(), e);
         }
 
         this.engine.startFlow(flowId);
@@ -131,7 +139,7 @@ public class FlowManager {
         this.flows.remove(flowId);
 
         // 풀 정리
-        if(Objects.nonNull(this.connectionFactory)) {
+        if (Objects.nonNull(this.connectionFactory)) {
             this.connectionFactory.removePool(flowId);
         }
     }
@@ -155,6 +163,10 @@ public class FlowManager {
         return this.getEntry(flowId).getFlow();
     }
 
+    public void updateDefinition(String flowId, FlowDefinition flowDef) {
+        this.getEntry(flowId).setDefinition(flowDef);
+    }
+
     private Flow buildFlow(FlowDefinition definition) {
 
         Flow flow = new Flow(definition.getId());
@@ -173,7 +185,7 @@ public class FlowManager {
         // 연결 - connectionFactory가 있으면 factory 사용, 없으면 LocalConnection 자동 생성
         for (ConnectionDefinition connDef : definition.getConnections()) {
 
-            if(Objects.nonNull(this.connectionFactory)) {
+            if (Objects.nonNull(this.connectionFactory)) {
 
                 Connection connection = this.connectionFactory.create(connDef, definition);
                 flow.connect(

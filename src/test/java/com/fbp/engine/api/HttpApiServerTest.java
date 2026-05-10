@@ -2,6 +2,7 @@ package com.fbp.engine.api;
 
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.engine.FlowManager;
+import com.fbp.engine.engine.FlowPatchManager;
 import com.fbp.engine.metrics.MetricsCollector;
 import com.fbp.engine.node.PrintNode;
 import com.fbp.engine.registry.NodeRegistry;
@@ -40,10 +41,13 @@ class HttpApiServerTest {
         NodeRegistry registry = new NodeRegistry();
         registry.register("PrintNode", config -> new PrintNode("print-" + System.nanoTime()));
 
-        this.flowManager = new FlowManager(new FlowEngine(), registry);
+        FlowEngine engine = new FlowEngine();
+        this.flowManager = new FlowManager(engine, registry);
         this.collector = new MetricsCollector();
-        this.server = new HttpApiServer(PORT, this.flowManager, this.collector);
 
+        FlowPatchManager patchManager = new FlowPatchManager(this.flowManager, engine, registry);
+
+        this.server = new HttpApiServer(PORT, this.flowManager, this.collector, patchManager);
         this.server.start();
 
         this.client = HttpClient.newHttpClient();
@@ -152,7 +156,8 @@ class HttpApiServerTest {
     @Test
     @DisplayName("포트 충돌 - 이미 사용 중인 포트로 시작 시 예외")
     void portConflictTest() {
-        HttpApiServer conflictServer = new HttpApiServer(PORT, this.flowManager, this.collector);
+        FlowPatchManager patchManager = new FlowPatchManager(this.flowManager, new FlowEngine(), new NodeRegistry());
+        HttpApiServer conflictServer = new HttpApiServer(PORT, this.flowManager, this.collector, patchManager);
 
         assertThrows(Exception.class, conflictServer::start);
     }

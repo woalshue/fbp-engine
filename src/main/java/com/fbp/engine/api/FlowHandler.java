@@ -2,8 +2,10 @@ package com.fbp.engine.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fbp.engine.engine.FlowManager;
+import com.fbp.engine.engine.FlowPatchManager;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.JsonFlowParser;
+import com.fbp.engine.parser.NodeDefinition;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import lombok.extern.slf4j.Slf4j;
@@ -18,11 +20,13 @@ import java.util.Objects;
 public class FlowHandler implements HttpHandler {
 
     private final FlowManager flowManager;
+    private final FlowPatchManager patchManager;
     private final JsonFlowParser parser = new JsonFlowParser();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public FlowHandler(FlowManager flowManager) {
+    public FlowHandler(FlowManager flowManager, FlowPatchManager patchManager) {
         this.flowManager = flowManager;
+        this.patchManager = patchManager;
     }
 
     @Override
@@ -32,16 +36,38 @@ public class FlowHandler implements HttpHandler {
         String path = exchange.getRequestURI().getPath();
 
         try {
-
-            if ("GET".equals(method) && "/flows".equals(path)) { // GET /flows
+            if ("GET".equals(method) && "/flows".equals(path)) {
                 this.handleList(exchange);
 
-            } else if ("POST".equals(method) && "/flows".equals(path)) { // POST /flows
+            } else if ("POST".equals(method) && "/flows".equals(path)) {
                 this.handleDeploy(exchange);
 
-            } else if ("DELETE".equals(method) && path.startsWith("/flows/")) { // DELETE /flows/{id}
-                String flowId = this.extractId(path);
-                this.handleDelete(exchange, flowId);
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/nodes")) {
+                this.handleAddNode(exchange, this.extractFlowId(path));
+
+            } else if ("DELETE".equals(method) && path.matches("/flows/[^/]+/nodes/[^/]+")) {
+                this.handleRemoveNode(exchange, this.extractFlowId(path), this.extractLastId(path));
+
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/wires")) {
+                this.handleAddWire(exchange, this.extractFlowId(path));
+
+            } else if ("DELETE".equals(method) && path.matches("/flows/[^/]+/wires/[^/]+")) {
+                this.handleRemoveWire(exchange, this.extractFlowId(path), this.extractLastId(path));
+
+            } else if ("PATCH".equals(method) && path.matches("/flows/[^/]+/nodes/[^/]+/config")) {
+                this.handleUpdateConfig(exchange, this.extractFlowId(path), path.split("/")[4]);
+
+            } else if ("GET".equals(method) && path.matches("/flows/[^/]+/history")) {
+                this.handleGetHistory(exchange, this.extractFlowId(path));
+
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/rollback")) {
+                this.handleRollback(exchange, this.extractFlowId(path));
+
+            } else if ("PATCH".equals(method) && path.matches("/flows/[^/]+")) {
+                this.handlePatch(exchange, this.extractFlowId(path));
+
+            } else if ("DELETE".equals(method) && path.matches("/flows/[^/]+")) {
+                this.handleDelete(exchange, this.extractFlowId(path));
 
             } else {
                 ApiResponse.sendError(exchange, 405, "Method Not Allowed");
@@ -130,8 +156,164 @@ public class FlowHandler implements HttpHandler {
         }
     }
 
+    // POST /flows/{id}/nodes → addNode
+    private void handleAddNode(HttpExchange exchange, String flowId) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes());
+
+        if(body.isBlank()) {
+            ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
+            return;
+        }
+
+        try {
+            String author = this.getAuthor(exchange);
+            NodeDefinition nodeDef = this.objectMapper.readValue(body, NodeDefinition.class);
+
+            this.patchManager.addNode(flowId, nodeDef, author);
+
+            ApiResponse.send(exchange, 201, Map.of("message", "노드 추가 완료: " + nodeDef.getId()));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // DELETE /flows/{id}/nodes/{nodeId} → removeNode
+    private void handleRemoveNode(HttpExchange exchange, String flowId, String nodeId) throws IOException {
+        try {
+            String author = this.getAuthor(exchange);
+            this.patchManager.removeNode(flowId, nodeId, author);
+
+            ApiResponse.send(exchange, 200, Map.of("message", "노드 제거 완료: " + nodeId));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // POST /flows/{id}/wires → addWire
+    private void handleAddWire(HttpExchange exchange, String flowId) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes());
+
+        if(body.isBlank()) {
+            ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
+            return;
+        }
+
+        try {
+            String author = this.getAuthor(exchange);
+            Map<String, String> wire = this.objectMapper.readValue(body, Map.class);
+
+            this.patchManager.addWire(flowId, wire.get("from"), wire.get("to"), author);
+            ApiResponse.send(exchange, 201, Map.of("message", "연결 추가 완료"));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // DELETE /flows/{id}/wires/{wireId} → removeWire
+    private void handleRemoveWire(HttpExchange exchange, String flowId, String wireId) throws IOException {
+        try {
+            String author = this.getAuthor(exchange);
+
+            this.patchManager.removeWire(flowId, wireId, author);
+            ApiResponse.send(exchange, 200, Map.of("message", "연결 제거 완료: " + wireId));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // PATCH /flows/{id}/nodes/{nodeId}/config → updateConfig
+    private void handleUpdateConfig(HttpExchange exchange, String flowId, String nodeId) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes());
+
+        if(body.isBlank()) {
+            ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다");
+            return;
+        }
+
+        try {
+            String author = this.getAuthor(exchange);
+            Map<String, Object> config = this.objectMapper.readValue(body, Map.class);
+
+            this.patchManager.updateConfig(flowId, nodeId, config, author);
+            ApiResponse.send(exchange, 200, Map.of("message", "설정 변경 완료: " + nodeId));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // PATCH /flows/{id} → patch
+    private void handlePatch(HttpExchange exchange, String flowId) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes());
+
+        if(body.isBlank()) {
+            ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
+            return;
+        }
+
+        try {
+            String author = this.getAuthor(exchange);
+            FlowDefinition newFlowDef = this.parser.parse(body);
+
+            this.patchManager.patch(flowId, newFlowDef, author);
+            ApiResponse.send(exchange, 200, Map.of("message", "패치 완료: " + flowId));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // GET /flows/{id}/history → getHistory
+    private void handleGetHistory(HttpExchange exchange, String flowId) throws IOException {
+        try {
+            List<Map<String, Object>> history = this.patchManager.getHistory(flowId).stream()
+                    .map(record -> Map.<String, Object>of(
+                            "revision", record.getRevision(),
+                            "changeType", record.getChangeType(),
+                            "description", record.getDescription(),
+                            "author", record.getAuthor(),
+                            "timestamp", record.getTimestamp()
+                    ))
+                    .toList();
+
+            ApiResponse.send(exchange, 200, history);
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // POST /flows/{id}/rollback → rollback
+    private void handleRollback(HttpExchange exchange, String flowId) throws IOException {
+        String body = new String(exchange.getRequestBody().readAllBytes());
+
+        if (body.isBlank()) {
+            ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
+            return;
+        }
+
+        try {
+            String author = this.getAuthor(exchange);
+            Map<String, String> req = this.objectMapper.readValue(body, Map.class);
+            String revision = req.get("revision");
+
+            this.patchManager.rollback(flowId, revision, author);
+            ApiResponse.send(exchange, 200, Map.of("message", "롤백 완료: revision = " + revision));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // X-User-Id 헤더에서 author 추출
+    private String getAuthor(HttpExchange exchange) {
+        String author = exchange.getRequestHeaders().getFirst("X-User-Id");
+
+        return Objects.nonNull(author) ? author : "system";
+    }
+
+    private String extractFlowId(String path) {
+        return path.split("/")[2];
+    }
+
     // /flows/{id} 에서 id 추출
-    private String extractId(String path) {
+    private String extractLastId(String path) {
         // lastIndexOf 로 마지막 / 이후 추출
         return path.substring(path.lastIndexOf('/') + 1);
     }

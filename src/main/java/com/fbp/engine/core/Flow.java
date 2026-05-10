@@ -38,6 +38,39 @@ public class Flow {
         return this;
     }
 
+    public void removeNode(String nodeId) {
+
+        if(!this.nodes.containsKey(nodeId)) {
+            throw new IllegalArgumentException("존재하지 않는 노드 ID: " + nodeId);
+        }
+
+        // 해당 노드와 연결된 Connection 제거
+        this.connections.removeIf(conn -> {
+            String sourceNodeId = conn.getId().split(":")[0];
+            String targetNodeId = Objects.nonNull(conn.getTarget())
+                    ? conn.getId().split("_to_")[1].split("\\.")[0]
+                    : "";
+
+            return sourceNodeId.equals(nodeId) || targetNodeId.equals(nodeId);
+        });
+
+        this.nodes.remove(nodeId);
+    }
+
+    public void removeConnection(String wireId) {
+        this.connections.removeIf(
+                conn -> conn.getId().equals(wireId)
+        );
+    }
+
+    public void replaceNode(String nodeId, AbstractNode newNode) {
+        if(!this.nodes.containsKey(nodeId)) {
+            throw new IllegalArgumentException("존재하지 않는 노드 ID: " + nodeId);
+        }
+
+        this.nodes.put(nodeId, newNode);
+    }
+
     // 기존 4개 파라미터 버전 - LocalConnection 자동 생성
     public Flow connect(String sourceNodeId, String sourcePort,
                         String targetNodeId, String targetPort) {

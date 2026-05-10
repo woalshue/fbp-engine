@@ -1,6 +1,7 @@
 package com.fbp.engine.api;
 
 import com.fbp.engine.engine.FlowManager;
+import com.fbp.engine.engine.FlowPatchManager;
 import com.fbp.engine.metrics.MetricsCollector;
 import com.sun.net.httpserver.HttpServer;
 import lombok.extern.slf4j.Slf4j;
@@ -15,20 +16,22 @@ public class HttpApiServer {
 
     private final int port;
     private final FlowManager flowManager;
+    private final FlowPatchManager patchManager;
     private final MetricsCollector collector;
     private HttpServer server;
 
-    public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector) {
+    public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector, FlowPatchManager patchManager) {
         this.port = port;
         this.flowManager = flowManager;
         this.collector = collector;
+        this.patchManager = patchManager;
     }
 
     public void start() throws Exception {
         this.server = HttpServer.create(new InetSocketAddress(this.port), 0);
 
         RouterHandler router = new RouterHandler(
-                new FlowHandler(this.flowManager),
+                new FlowHandler(this.flowManager, this.patchManager),
                 new MetricsHandler(this.flowManager, this.collector),
                 new HealthHandler(this.flowManager)
         );
