@@ -2,6 +2,7 @@ package com.fbp.engine.parser;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fbp.engine.metrics.collector.DomainMetricDefinition;
 
 import java.io.InputStream;
 import java.util.*;
@@ -60,13 +61,13 @@ public class JsonFlowParser implements FlowParser {
         String name = root.has("name") ? root.get("name").asText() : null;
         String description = root.has("description") ? root.get("description").asText() : null;
         TransportDefinition transport = null;
-        if(root.has("transport")) {
+        if (root.has("transport")) {
             JsonNode transportJson = root.get("transport");
             String type = transportJson.has("type") ? transportJson.get("type").asText() : "local";
             String broker = transportJson.has("broker") ? transportJson.get("broker").asText() : null;
             int qos = transportJson.has("qos") ? transportJson.get("qos").asInt() : 1;
 
-            transport = new TransportDefinition(type, broker,qos);
+            transport = new TransportDefinition(type, broker, qos);
         }
 
         // 노드 파싱
@@ -121,6 +122,35 @@ public class JsonFlowParser implements FlowParser {
             }
         }
 
-        return new FlowDefinition(id, name, description, nodes, connections, transport);
+        // 추가
+        List<DomainMetricDefinition> domainMetrics = new ArrayList<>();
+
+        if (root.has("metrics") && root.get("metrics").has("domain")) {
+
+            for (JsonNode domainJson : root.get("metrics").get("domain")) {
+                String metricName = domainJson.get("name").asText();
+                JsonNode sourceJson = domainJson.get("source");
+                String sourceNode = sourceJson.get("node").asText();
+                String sourcePort = sourceJson.get("port").asText();
+                String field = domainJson.get("field").asText();
+
+                Map<String, String> tags = new HashMap<>();
+                if (domainJson.has("tags")) {
+                    domainJson.get("tags").fields().forEachRemaining(
+                            entry -> tags.put(entry.getKey(), entry.getValue().asText()));
+                }
+
+                List<String> windows = new ArrayList<>();
+                if (domainJson.has("windows")) {
+                    domainJson.get("windows").forEach(w -> windows.add(w.asText()));
+                }
+
+                domainMetrics.add(new DomainMetricDefinition(
+                        metricName, sourceNode, sourcePort, field, tags, windows
+                ));
+            }
+        }
+
+        return new FlowDefinition(id, name, description, nodes, connections, transport, domainMetrics);
     }
 }

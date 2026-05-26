@@ -1,5 +1,6 @@
 package com.fbp.engine.parser;
 
+import com.fbp.engine.metrics.collector.DomainMetricDefinition;
 import lombok.Getter;
 
 import java.util.*;
@@ -14,9 +15,11 @@ public class FlowDefinition {
     private final List<NodeDefinition> nodes;
     private final List<ConnectionDefinition> connections;
     private final TransportDefinition transport;
+    private final List<DomainMetricDefinition> domainMetrics; // 추가함
 
     public FlowDefinition(String id, String name, String description,
-                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections, TransportDefinition transport) {
+                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections,
+                          TransportDefinition transport, List<DomainMetricDefinition> domainMetrics) {
         this.id = id;
         this.name = name;
         this.description = description;
@@ -26,6 +29,17 @@ public class FlowDefinition {
         this.connections = Collections.unmodifiableList(connections);
 
         this.transport = transport; // 널이면 LocalConnection 사용
+
+        // 추가함
+        this.domainMetrics = Objects.nonNull(domainMetrics)
+                ? Collections.unmodifiableList(domainMetrics)
+                : Collections.emptyList();
+    }
+
+    // domainMetrics 안 받는 생성자
+    public FlowDefinition(String id, String name, String description,
+                          List<NodeDefinition> nodes, List<ConnectionDefinition> connections, TransportDefinition transport) {
+        this(id, name, description, nodes, connections, transport, null);
     }
 
     public boolean isMqttTransport() {
