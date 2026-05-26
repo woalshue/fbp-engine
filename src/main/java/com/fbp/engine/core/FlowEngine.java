@@ -79,7 +79,13 @@ public class FlowEngine {
         flow.initialize();
 
         // 워커 자동 생성
-        for(Connection conn : flow.getConnections()) {
+        for (Connection conn : flow.getConnections()) {
+            if(conn instanceof LocalConnection lc) {
+                lc.setMetricsCollector(this.metricsCollector, flowId);
+            } else if(conn instanceof MqttBridgeConnection mc) {
+                mc.setMetricsCollector(this.metricsCollector, flowId);
+            }
+
             this.addWorker(flowId, conn);
         }
 
@@ -162,8 +168,11 @@ public class FlowEngine {
 
                     if (Objects.nonNull(msg)) {
                         try {
-                            // 메트릭 수집 - NODE_IN
                             if (Objects.nonNull(metricsCollector)) {
+                                // 큐 적체량 기록
+                                metricsCollector.recordWireQueueSize(flowId, conn.getId(), conn.getBufferSize());
+
+                                // 메트릭 수집 - NODE_IN
                                 long bytes = msg.toString().getBytes().length;
                                 metricsCollector.recordNodeIn(flowId, targetNode.getId(), bytes);
                             }

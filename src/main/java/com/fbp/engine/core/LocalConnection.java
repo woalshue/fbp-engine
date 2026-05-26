@@ -1,6 +1,7 @@
 package com.fbp.engine.core;
 
 import com.fbp.engine.message.Message;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -22,6 +23,8 @@ public class LocalConnection implements Connection {
     private final String id;
     private InputPort target;
     private final BlockingQueue<Message> buffer;
+    private MetricsCollector metricsCollector;
+    private String flowId;
 
     // 기본 생성자 (버퍼 크기 기본값 100)
     public LocalConnection(String id) {
@@ -34,10 +37,14 @@ public class LocalConnection implements Connection {
         this.buffer = new LinkedBlockingQueue<>(capacity);
     }
 
+    public void setMetricsCollector(MetricsCollector metricsCollector, String flowId) {
+        this.metricsCollector = metricsCollector;
+        this.flowId = flowId;
+    }
+
     // 버퍼에 넣고 target이 있으면 꺼내서 target.receive() 호출
     @Override
     public void deliver(Message message) {
-
         if (Objects.isNull(message)) {
             throw new IllegalArgumentException();
         }
@@ -45,18 +52,15 @@ public class LocalConnection implements Connection {
         try {
             // put은 공간이 생길때까지 대기
             this.buffer.put(message); // 버퍼에 메시지 저장
+
+            // 메트릭 수집
+            if(Objects.nonNull(this.metricsCollector)) {
+                this.metricsCollector.recordWireDeliver(this.flowId, this.id);
+            }
         } catch (InterruptedException e) {
             // 인터럽트 발생 시 현재 스레드의 상태 재설정하고 종료
             Thread.currentThread().interrupt();
         }
-
-//        // 목적지(InputPort)가 설정돼 있다면(target이 있다면)
-//        if (Objects.nonNull(this.target)) {
-//
-//            // 큐에서 꺼내서 전달 (target.receive() 호출)
-//            Message messageToDeliver = this.buffer.poll();
-//            this.target.receive(messageToDeliver);
-//        }
     }
 
     // 소비자(다음 노드)의 스레드에서 호출됨

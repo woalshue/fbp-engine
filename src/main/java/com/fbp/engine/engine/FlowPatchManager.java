@@ -1,6 +1,7 @@
 package com.fbp.engine.engine;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.parser.ConnectionDefinition;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.FlowParserException;
@@ -25,19 +26,25 @@ public class FlowPatchManager {
     private final ChangeHistoryStore historyStore;
     private final Map<String, ReentrantLock> flowLocks = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> revisionCounters = new ConcurrentHashMap<>();
+    private final MetricsCollector metricsCollector;
 
     public FlowPatchManager(FlowManager flowManager, FlowEngine engine, NodeRegistry registry,
-                            BridgeConnectionFactory connectionFactory, ChangeHistoryStore historyStore) {
+                            BridgeConnectionFactory connectionFactory, ChangeHistoryStore historyStore,
+                            MetricsCollector metricsCollector) {
         this.flowManager = flowManager;
         this.engine = engine;
         this.registry = registry;
         this.connectionFactory = connectionFactory;
         this.historyStore = historyStore;
+        this.metricsCollector = metricsCollector;
     }
 
-    // 기본 생성자
+    public FlowPatchManager(FlowManager flowManager, FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory, ChangeHistoryStore historyStore) {
+        this(flowManager, engine, registry, connectionFactory, historyStore, null);
+    }
+
     public FlowPatchManager(FlowManager flowManager, FlowEngine engine, NodeRegistry registry) {
-        this(flowManager, engine, registry, null, new InMemoryChangeHistoryStore());
+        this(flowManager, engine, registry, null, new InMemoryChangeHistoryStore(), null);
     }
 
     // 락
@@ -96,6 +103,16 @@ public class FlowPatchManager {
                 revision, flowId, FlowChangeRecord.ADD_NODE,
                 "노드 추가: " + nodeDef.getId(), author, currentFlowDef
         ));
+
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    FlowChangeRecord.ADD_NODE,
+                    author,
+                    revision,
+                    "노드 추가: " + nodeDef.getId()
+            );
+        }
 
         log.info("[FlowPatchManager] 노드 추가: flowId={}, nodeId={}", flowId, nodeDef.getId());
     }
@@ -176,6 +193,16 @@ public class FlowPatchManager {
                 "노드 제거: " + nodeId, author, currentFlowDef
         ));
 
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    FlowChangeRecord.REMOVE_NODE,
+                    author,
+                    revision,
+                    "노드 제거: " + nodeId
+            );
+        }
+
         log.info("[FlowPatchManager] 노드 제거: flowId={}, nodeId={}", flowId, nodeId);
     }
 
@@ -238,6 +265,16 @@ public class FlowPatchManager {
                 "연결 추가: " + from + " -> " + to,
                 author, currentFlowDef
         ));
+
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    FlowChangeRecord.ADD_WIRE,
+                    author,
+                    revision,
+                    "연결 추가: " + from + " -> " + to
+            );
+        }
 
         log.info("[FlowPatchManager] 연결 추가: flowId = {}, from = {}, to = {}", flowId, from, to);
     }
@@ -304,6 +341,16 @@ public class FlowPatchManager {
                 "연결 제거: " + wireId, author, currentFlowDef
         ));
 
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    FlowChangeRecord.REMOVE_WIRE,
+                    author,
+                    revision,
+                    "연결 제거: " + wireId
+            );
+        }
+
         log.info("[FlowPatchManager] 연결 제거: flowId = {}, wireId = {}", flowId, wireId);
     }
 
@@ -366,6 +413,16 @@ public class FlowPatchManager {
                 revision, flowId, FlowChangeRecord.UPDATE_CONFIG,
                 "설정 변경: " + nodeId, author, currentFlowDef
         ));
+
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    FlowChangeRecord.UPDATE_CONFIG,
+                    author,
+                    revision,
+                    "설정 변경: " + nodeId
+            );
+        }
 
         log.info("[FlowPatchManager] 설정 변경: flowId = {}, nodeId = {}", flowId, nodeId);
     }
@@ -462,6 +519,16 @@ public class FlowPatchManager {
                     author, currentFlowDef
             ));
 
+            if(Objects.nonNull(this.metricsCollector)) {
+                this.metricsCollector.recordFlowEvent(
+                        flowId,
+                        FlowChangeRecord.PATCH,
+                        author,
+                        revision,
+                        "패치 적용: 노드 추가 = " + patch.getNodesToAdd().size() + ", 노드 제거 = " + patch.getNodesToRemove().size()
+                );
+            }
+
             log.info("[FlowPatchManager] 패치 완료: flowId = {}", flowId);
         } finally {
             lock.unlock();
@@ -521,6 +588,16 @@ public class FlowPatchManager {
                     nextRevision, flowId, FlowChangeRecord.ROLLBACK,
                     "롤백: revision = " + revision + "으로 복원", author, currentFlowDef
             ));
+
+            if(Objects.nonNull(this.metricsCollector)) {
+                this.metricsCollector.recordFlowEvent(
+                        flowId,
+                        FlowChangeRecord.ROLLBACK,
+                        author,
+                        nextRevision,
+                        "롤백: revision = " + revision + "으로 복원"
+                );
+            }
 
             log.info("[FlowPatchManager] 롤백 완료: flowId = {}, revision = {}", flowId, revision);
         } finally {

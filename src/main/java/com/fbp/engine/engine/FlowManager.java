@@ -1,6 +1,7 @@
 package com.fbp.engine.engine;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.parser.ConnectionDefinition;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.FlowParserException;
@@ -47,17 +48,23 @@ public class FlowManager {
     private final NodeRegistry registry;
     private final Map<String, FlowEntry> flows = new LinkedHashMap<>(); // FlowDefinition의 id, FlowEntry
     private final BridgeConnectionFactory connectionFactory;
+    private final MetricsCollector metricsCollector; // deploy/stop/remove 시 flow_events 기록
 
-    // 생성자
-    public FlowManager(FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory) {
+    public FlowManager(FlowEngine engine, NodeRegistry registry,
+                       BridgeConnectionFactory connectionFactory,
+                       MetricsCollector metricsCollector) {
         this.engine = engine;
         this.registry = registry;
         this.connectionFactory = connectionFactory;
+        this.metricsCollector = metricsCollector;
     }
 
-    // 생성자
+    public FlowManager(FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory) {
+        this(engine, registry, connectionFactory, null);
+    }
+
     public FlowManager(FlowEngine engine, NodeRegistry registry) {
-        this(engine, registry, null);
+        this(engine, registry, null, null);
     }
 
     // FlowDefinition -> Flow 생성 -> 등록, 실행
@@ -76,6 +83,17 @@ public class FlowManager {
         entry.setStatus(FlowStatus.RUNNING);
 
         this.flows.put(definition.getId(), entry);
+
+        // flow_events 기록
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    definition.getId(),
+                    "DEPLOY",
+                    "system",
+                    null,
+                    "플로우 배포: " + definition.getId()
+            );
+        }
     }
 
     public void update(FlowDefinition definition) {
@@ -88,6 +106,17 @@ public class FlowManager {
         }
 
         this.deploy(definition); // 재배포
+
+        // UPDATE 이벤트 명시적 기록 (remove + deploy 각각에서 이미 flow_events가 기록되기는 하지만)
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    "UPDATE",
+                    "system",
+                    null,
+                    "플로우 업데이트: " + flowId
+            );
+        }
     }
 
     // flows의 key 값인 FlowDefinition의 id 셋 리턴
@@ -109,6 +138,17 @@ public class FlowManager {
         entry.getFlow().shutdown();
         entry.setStatus(FlowStatus.STOPPED);
         this.engine.stopFlow(flowId); // 엔진 상태 싱크 맞추려고
+
+        // flow_events 기록
+        if (Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    "STOP",
+                    "system",
+                    null,
+                    "플로우 정지: " + flowId
+            );
+        }
     }
 
     public void restart(String flowId) {
@@ -125,6 +165,17 @@ public class FlowManager {
 
         this.engine.startFlow(flowId);
         entry.setStatus(FlowStatus.RUNNING);
+
+        // flow_events 기록
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    "RESTART",
+                    "system",
+                    null,
+                    "플로우 재시작: " + flowId
+            );
+        }
     }
 
     public void remove(String flowId) {
@@ -137,6 +188,17 @@ public class FlowManager {
 
         this.engine.stopFlow(flowId);
         this.flows.remove(flowId);
+
+        // flow_events 기록
+        if(Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    "REMOVE",
+                    "system",
+                    null,
+                    "플로우 제거: " + flowId
+            );
+        }
 
         // 풀 정리
         if (Objects.nonNull(this.connectionFactory)) {

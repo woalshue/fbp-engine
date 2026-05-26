@@ -5,8 +5,10 @@ import com.influxdb.client.write.Point;
 import com.influxdb.client.domain.WritePrecision;
 import lombok.extern.slf4j.Slf4j;
 
+import java.net.InetAddress;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.LongAdder;
 
@@ -21,6 +23,7 @@ public class MetricsCollector {
     private final Map<String, NodeAggregator> nodeAggregators = new ConcurrentHashMap<>();
     private final Map<String, WireAggregator> wireAggregators = new ConcurrentHashMap<>();
     private final Map<String, FlowAggregator> flowAggregators = new ConcurrentHashMap<>();
+    private final Map<String, LongAdder> ruleHitCounters = new ConcurrentHashMap<>(); // MetricsEvent에 ruleHitCount 집계를 WireAggregator 대신 별도 Map으로 관리
 
     // 도메인 메트릭
     private final DomainMetricsExtractor domainExtractor;
@@ -226,6 +229,31 @@ public class MetricsCollector {
             case DOMAIN_VALUE -> {
                 this.bucketer.record(event.getPortName(), event.getDomainValue(), event.getTimestamp());
             }
+            case SENSOR_RAW -> {
+                Point point = Point.measurement("sensor_raw")
+                        .addTag("flow_id", event.getFlowId())
+                        .addTag("node_id", event.getNodeId())
+                        .addTag("sensor_name", event.getSensorName())
+                        .addTag("location", event.getLocation())
+                        .addField("value", event.getDomainValue())
+                        .time(event.getTimestamp(), WritePrecision.MS);
+                this.influxWriter.write(point);
+            }
+            case RULE_HIT -> {
+                String key = event.getFlowId() + ":" + event.getNodeId() + ":" + event.getPortName();
+                this.ruleHitCounters.computeIfAbsent(key, k -> new LongAdder()).increment();
+            }
+            case FLOW_EVENT -> {
+                Point point = Point.measurement("flow_events")
+                        .addTag("flow_id", event.getFlowId())
+                        .addTag("event_type", event.getEventType())
+                        .addTag("user", event.getNodeId()) // nodeId 필드에 user 저장
+                        .addField("revision", Objects.nonNull(event.getRevision()) ? event.getRevision() : "")
+                        .addField("change_summary", Objects.nonNull(event.getChangeSummary()) ? event.getChangeSummary() : "")
+                        .time(event.getTimestamp(), WritePrecision.MS);
+
+                this.influxWriter.write(point);
+            }
         }
     }
 
@@ -233,6 +261,23 @@ public class MetricsCollector {
     private void tick() {
 
         long now = System.currentTimeMillis();
+
+        // engine_stats 추가
+        Runtime runtime = Runtime.getRuntime();
+        long heapUsed = runtime.totalMemory() - runtime.freeMemory();
+        long activeFlows = this.flowAggregators.size();
+        long totalNodes = this.nodeAggregators.size();
+
+        Point enginePoint = Point.measurement("engine_stats")
+                .addTag("host", this.getHostName())
+                .addField("active_flows", activeFlows)
+                .addField("total_nodes", totalNodes)
+                .addField("heap_used", heapUsed)
+                .addField("throughput", this.calcEngineThroughput())
+                .addField("errors", this.calcEngineErrors())
+                .time(now, WritePrecision.MS);
+
+        this.influxWriter.write(enginePoint);
 
         // 노드 스냅샷
         this.nodeAggregators.forEach((key, agg) -> {
@@ -281,6 +326,22 @@ public class MetricsCollector {
                     .addField("queue_size", snap.queueSize())
                     .addField("dropped", snap.dropped())
                     .addField("mqtt_rtt_ms", snap.mqttRttMs())
+                    .time(now, WritePrecision.MS);
+            this.influxWriter.write(point);
+        });
+
+        // rule hit 카운트
+        this.ruleHitCounters.forEach((key, counter) -> {
+            String[] parts  = key.split(":");
+            String flowId   = parts[0];
+            String nodeId   = parts[1];
+            String ruleName = parts[2];
+
+            Point point = Point.measurement("domain_rule_hits")
+                    .addTag("flow_id",   flowId)
+                    .addTag("node_id",   nodeId)
+                    .addTag("rule_name", ruleName)
+                    .addField("count",   counter.sum())
                     .time(now, WritePrecision.MS);
             this.influxWriter.write(point);
         });
@@ -334,5 +395,60 @@ public class MetricsCollector {
     public long getEventDropCount() {
 
         return this.eventDropCount.sum() + this.queue.getDropCount();
+    }
+
+    private String getHostName() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    private double calcEngineThroughput() {
+        return this.flowAggregators.values().stream()
+                .mapToDouble(agg -> agg.snapshot().throughput())
+                .sum();
+    }
+
+    private long calcEngineErrors() {
+        return this.flowAggregators.values().stream()
+                .mapToLong(agg -> agg.snapshot().errors())
+                .sum();
+    }
+
+    public void recordWireQueueSize(String flowId, String wireId, long queueSize) {
+        WireAggregator agg = this.getOrCreateWireAggregator(flowId, wireId);
+        agg.updateQueueSize(queueSize);
+    }
+
+    public void recordRuleHit(String flowId, String nodeId, String ruleName) {
+        boolean offered = this.queue.offer(
+                MetricsEvent.builder(MetricsEvent.Type.RULE_HIT)
+                        .flowId(flowId)
+                        .nodeId(nodeId)
+                        .portName(ruleName)
+                        .build()
+        );
+
+        if(!offered) {
+            this.eventDropCount.increment();
+        }
+    }
+
+    public void recordFlowEvent(String flowId, String eventType, String user, String revision, String changeSummary) {
+        boolean offered = this.queue.offer(
+                MetricsEvent.builder(MetricsEvent.Type.FLOW_EVENT)
+                        .flowId(flowId)
+                        .nodeId(user) // user를 nodeId 필드 재사용
+                        .eventType(eventType)
+                        .revision(revision)
+                        .changeSummary(changeSummary)
+                        .build()
+        );
+
+        if(!offered) {
+            this.eventDropCount.increment();
+        }
     }
 }

@@ -1,7 +1,6 @@
 package com.fbp.engine.metrics.collector;
 
 import com.fbp.engine.message.Message;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashMap;
@@ -12,12 +11,15 @@ import java.util.concurrent.ConcurrentHashMap;
 
 // 도메인 메트릭 추출 - 정의된 노드/포트의 메시지에서 필드값 추출 (페이로드 필드 추출)
 @Slf4j
-@RequiredArgsConstructor
 public class DomainMetricsExtractor {
 
     // flowId -> List<DomainMetricDefinition>
     private final Map<String, List<DomainMetricDefinition>> definitions = new ConcurrentHashMap<>();
     private final MetricsQueue queue;
+
+    public DomainMetricsExtractor(MetricsQueue queue) {
+        this.queue = queue;
+    }
 
     // 플로우 도메인 메트릭 정의 등록
     public void register(String flowId, List<DomainMetricDefinition> defs) {
@@ -75,8 +77,17 @@ public class DomainMetricsExtractor {
                     .portName(def.getName() + (location.isBlank() ? "" : ":" + location))
                     .domainValue(value)
                     .build();
-
             this.queue.offer(event);
+
+            // DOMAIN_VALUE 이벤트와 함께 SENSOR_RAW 이벤트도 발행
+            MetricsEvent rawEvent = MetricsEvent.builder(MetricsEvent.Type.SENSOR_RAW)
+                    .flowId(flowId)
+                    .nodeId(nodeId)
+                    .sensorName(def.getName())
+                    .location(location)
+                    .domainValue(value)
+                    .build();
+            this.queue.offer(rawEvent);
         }
     }
 

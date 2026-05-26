@@ -18,7 +18,10 @@ public class MetricsEvent { // 이벤트 데이터
         NODE_ERROR, // 노드 에러
         WIRE_DELIVER, // 연결 전달
         WIRE_DROP, // 연결 드랍
-        DOMAIN_VALUE // 도메인 센서값
+        DOMAIN_VALUE, // 도메인 센서값
+        SENSOR_RAW,
+        RULE_HIT, // 룰 hit 카운트
+        FLOW_EVENT
     }
 
     private final Type type;
@@ -31,6 +34,11 @@ public class MetricsEvent { // 이벤트 데이터
     private final long elapsedNanos;
     private final double domainValue;
     private final long timestamp;
+    private final String sensorName;
+    private final String location;
+    private final String eventType;
+    private final String changeSummary;
+    private final String revision;
 
     private MetricsEvent(Builder builder) {
         this.type = builder.type;
@@ -43,6 +51,11 @@ public class MetricsEvent { // 이벤트 데이터
         this.elapsedNanos = builder.elapsedNanos;
         this.domainValue = builder.domainValue;
         this.timestamp = System.currentTimeMillis();
+        this.sensorName = builder.sensorName;
+        this.location = builder.location;
+        this.eventType = builder.eventType;
+        this.changeSummary = builder.changeSummary;
+        this.revision = builder.revision;
     }
 
     public static Builder builder(Type type) {
@@ -60,6 +73,11 @@ public class MetricsEvent { // 이벤트 데이터
         private long bytes;
         private long elapsedNanos;
         private double domainValue;
+        private String sensorName;
+        private String location;
+        private String eventType;
+        private String changeSummary;
+        private String revision;
 
         public Builder flowId(String flowId) {
             this.flowId = flowId;
@@ -103,6 +121,31 @@ public class MetricsEvent { // 이벤트 데이터
 
         public MetricsEvent build() {
             return new MetricsEvent(this);
+        }
+
+        public Builder sensorName(String sensorName) {
+            this.sensorName = sensorName;
+            return this;
+        }
+
+        public Builder location(String location) {
+            this.location = location;
+            return this;
+        }
+
+        public Builder eventType(String eventType) {
+            this.eventType = eventType;
+            return this;
+        }
+
+        public Builder changeSummary(String changeSummary) {
+            this.changeSummary = changeSummary;
+            return this;
+        }
+
+        public Builder revision(String revision) {
+            this.revision = revision;
+            return this;
         }
     }
 }

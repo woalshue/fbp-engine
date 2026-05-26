@@ -1,6 +1,7 @@
 package com.fbp.engine.core;
 
 import com.fbp.engine.message.Message;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +28,9 @@ public class MqttBridgeConnection implements Connection {
     @Setter
     private InputPort target;
 
+    private MetricsCollector metricsCollector;
+    private String flowId;
+
     public MqttBridgeConnection(String id, String topic, MqttClientPool pool, MessageSerializer serializer, int bufferCapacity) throws Exception {
         this.id = id;
         this.topic = topic;
@@ -38,9 +42,13 @@ public class MqttBridgeConnection implements Connection {
         this.subscribe("구독");
     }
 
+    public void setMetricsCollector(MetricsCollector metricsCollector, String flowId) {
+        this.metricsCollector = metricsCollector;
+        this.flowId = flowId;
+    }
+
     @Override
     public void deliver(Message message) {
-
         if(Objects.isNull(message)) {
             throw new IllegalArgumentException("message가 null입니다.");
         }
@@ -54,6 +62,12 @@ public class MqttBridgeConnection implements Connection {
             mqttMessage.setQos(this.pool.getQos());
 
             pubClient.publish(this.topic, mqttMessage);
+
+            // 메트릭 수집
+            if(Objects.nonNull(this.metricsCollector)) {
+                this.metricsCollector.recordWireDeliver(this.flowId, this.id);
+            }
+
             log.debug("[MqttBridgeConnection] 메시지 발행: topic = {}", this.topic);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
