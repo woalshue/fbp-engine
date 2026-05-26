@@ -1,6 +1,7 @@
 package com.fbp.engine.core;
 
 import com.fbp.engine.message.Message;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,10 +26,18 @@ public class FlowEngine {
     @Getter
     private State state;
 
-    public FlowEngine() {
+    // 추가
+    private final MetricsCollector metricsCollector;
+
+    public FlowEngine(MetricsCollector metricsCollector) {
         this.flows = new ConcurrentHashMap<>(); // 스레드 안정성 위해서 해시맵 말고.
         this.flowStates = new ConcurrentHashMap<>(); // 개별 상태 저장하는 곳
         this.state = State.INITIALIZED;
+        this.metricsCollector = metricsCollector;
+    }
+
+    public FlowEngine() {
+        this(null); // 기본값 널 (선택적)
     }
 
     // 플로우를 flows 맵에 등록
@@ -115,21 +124,66 @@ public class FlowEngine {
         }
     }
 
+    // 기존 addWorker
+//    public void addWorker(String flowId, Connection conn) {
+//        if(conn.getTarget() instanceof DefaultInputPort dip) {
+//            final Node targetNode = dip.getOwner();
+//
+//            Thread worker = new Thread(() -> {
+//                while(!Thread.currentThread().isInterrupted()) {
+//                    Message msg = conn.poll();
+//
+//                    if(Objects.nonNull(msg)) {
+//                        try {
+//                            targetNode.process(msg);
+//                        } catch (Exception e) {
+//                            log.error("[Worker] {} 처리 중 예외: {}", targetNode.getId(), e.getMessage());
+//                        }
+//                    }
+//                }
+//            }, "Worker-" + targetNode.getId() + "-" + flowId);
+//
+//            worker.setDaemon(true);
+//            worker.start();
+//            this.flowWorkers.computeIfAbsent(flowId, id -> new ArrayList<>())
+//                    .add(worker);
+//
+//            log.debug("[Engine] 워커 추가: flowId = {}, nodeId = {}", flowId, targetNode.getId());
+//        }
+//    }
+
     public void addWorker(String flowId, Connection conn) {
-
-        if(conn.getTarget() instanceof DefaultInputPort dip) {
-
+        if (conn.getTarget() instanceof DefaultInputPort dip) {
             final Node targetNode = dip.getOwner();
 
             Thread worker = new Thread(() -> {
-                while(!Thread.currentThread().isInterrupted()) {
+                while (!Thread.currentThread().isInterrupted()) {
                     Message msg = conn.poll();
 
-                    if(Objects.nonNull(msg)) {
+                    if (Objects.nonNull(msg)) {
                         try {
+                            // 메트릭 수집 - NODE_IN
+                            if (Objects.nonNull(metricsCollector)) {
+                                long bytes = msg.toString().getBytes().length;
+                                metricsCollector.recordNodeIn(flowId, targetNode.getId(), bytes);
+                            }
+
+                            long start = System.nanoTime();
                             targetNode.process(msg);
+                            long elapsed = System.nanoTime() - start;
+
+                            // 메트릭 수집 - NODE_PROCESS
+                            if (Objects.nonNull(metricsCollector)) {
+                                metricsCollector.recordNodeProcess(flowId, targetNode.getId(), elapsed);
+                            }
+
                         } catch (Exception e) {
                             log.error("[Worker] {} 처리 중 예외: {}", targetNode.getId(), e.getMessage());
+
+                            // 메트릭 수집 - NODE_ERROR
+                            if (Objects.nonNull(metricsCollector)) {
+                                metricsCollector.recordNodeError(flowId, targetNode.getId());
+                            }
                         }
                     }
                 }
@@ -137,8 +191,7 @@ public class FlowEngine {
 
             worker.setDaemon(true);
             worker.start();
-            this.flowWorkers.computeIfAbsent(flowId, id -> new ArrayList<>())
-                    .add(worker);
+            this.flowWorkers.computeIfAbsent(flowId, id -> new ArrayList<>()).add(worker);
 
             log.debug("[Engine] 워커 추가: flowId = {}, nodeId = {}", flowId, targetNode.getId());
         }
