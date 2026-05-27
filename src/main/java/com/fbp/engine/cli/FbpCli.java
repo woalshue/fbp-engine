@@ -39,10 +39,7 @@ public class FbpCli {
 
         LineReader reader = LineReaderBuilder.builder()
                 .terminal(terminal)
-                .completer(new StringsCompleter(
-                        "flow", "node", "wire", "monitor", "sensor",
-                        "stats", "broker", "influx", "help", "exit"
-                ))
+                .completer(new DynamicCompleter(this.context))
                 .build();
 
         this.printBanner();

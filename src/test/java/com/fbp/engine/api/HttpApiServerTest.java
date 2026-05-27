@@ -3,7 +3,8 @@ package com.fbp.engine.api;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
-import com.fbp.engine.metrics.MetricsCollector;
+import com.fbp.engine.metrics.collector.InfluxDbConfig;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.node.PrintNode;
 import com.fbp.engine.registry.NodeRegistry;
 import org.junit.jupiter.api.AfterEach;
@@ -18,7 +19,8 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class HttpApiServerTest {
+class
+HttpApiServerTest {
 
     private HttpApiServer server;
     private FlowManager flowManager;
@@ -43,7 +45,9 @@ class HttpApiServerTest {
 
         FlowEngine engine = new FlowEngine();
         this.flowManager = new FlowManager(engine, registry);
-        this.collector = new MetricsCollector();
+
+        InfluxDbConfig influxDbConfig = InfluxDbConfig.fromEnv();
+        this.collector = new MetricsCollector(influxDbConfig);
 
         FlowPatchManager patchManager = new FlowPatchManager(this.flowManager, engine, registry);
 

@@ -53,14 +53,17 @@ public class WireCommand {
         }
 
         JsonNode root = this.objectMapper.readTree(response);
-        List<String> headers = List.of("ID", "FROM", "TO", "TRANSPORT", "TOPIC", "QUEUE");
+        List<String> headers = List.of("ID", "FROM → TO", "TRANSPORT", "TOPIC", "QUEUE");
         List<List<String>> rows = new ArrayList<>();
 
         for (JsonNode wire : root) {
+            String from = wire.path("from").asText("");
+            String to = wire.path("to").asText("");
+            String fromTo = from + "  →  " + to;
+
             rows.add(List.of(
                     wire.path("id").asText(""),
-                    wire.path("from").asText(""),
-                    wire.path("to").asText(""),
+                    fromTo,
                     wire.path("transport").asText("local"),
                     wire.path("topic").asText("-"),
                     wire.path("queueSize").asText("0")

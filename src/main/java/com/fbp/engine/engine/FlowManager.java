@@ -37,6 +37,9 @@ public class FlowManager {
         @Setter
         private FlowStatus status;
 
+        @Setter
+        private long startTime = 0;
+
         FlowEntry(Flow flow, FlowDefinition definition) {
             this.flow = flow;
             this.definition = definition;
@@ -81,11 +84,12 @@ public class FlowManager {
 
         FlowEntry entry = new FlowEntry(flow, definition);
         entry.setStatus(FlowStatus.RUNNING);
+        entry.setStartTime(System.currentTimeMillis());
 
         this.flows.put(definition.getId(), entry);
 
         // flow_events 기록
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     definition.getId(),
                     "DEPLOY",
@@ -108,7 +112,7 @@ public class FlowManager {
         this.deploy(definition); // 재배포
 
         // UPDATE 이벤트 명시적 기록 (remove + deploy 각각에서 이미 flow_events가 기록되기는 하지만)
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     "UPDATE",
@@ -128,6 +132,29 @@ public class FlowManager {
     public FlowStatus getStatus(String flowId) {
 
         return this.getEntry(flowId).getStatus();
+    }
+
+    public void start(String flowId) {
+        FlowEntry entry = this.getEntry(flowId);
+
+
+        if (entry.getStatus() == FlowStatus.RUNNING) {
+            throw new FlowParserException("이미 실행 중인 플로우: " + flowId);
+        }
+
+        this.engine.startFlow(flowId);
+        entry.setStatus(FlowStatus.RUNNING);
+        entry.setStartTime(System.currentTimeMillis());
+
+        if (Objects.nonNull(this.metricsCollector)) {
+            this.metricsCollector.recordFlowEvent(
+                    flowId,
+                    "START",
+                    "system",
+                    null,
+                    "플로우 시작: " + flowId
+            );
+        }
     }
 
     public void stop(String flowId) {
@@ -165,9 +192,10 @@ public class FlowManager {
 
         this.engine.startFlow(flowId);
         entry.setStatus(FlowStatus.RUNNING);
+        entry.setStartTime(System.currentTimeMillis());
 
         // flow_events 기록
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     "RESTART",
@@ -190,7 +218,7 @@ public class FlowManager {
         this.flows.remove(flowId);
 
         // flow_events 기록
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     "REMOVE",
@@ -265,5 +293,9 @@ public class FlowManager {
         }
 
         return flow;
+    }
+
+    public long getStartTime(String flowId) {
+        return this.getEntry(flowId).getStartTime();
     }
 }

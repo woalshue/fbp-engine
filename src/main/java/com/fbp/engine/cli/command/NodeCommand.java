@@ -103,21 +103,42 @@ public class NodeCommand {
             return;
         }
 
-        String response = this.context.getRestApiClient().get("/nodes/" + args[2] + "/stats");
+        String nodeId = args[2];
+        String response = this.context.getRestApiClient().get("/nodes/" + nodeId + "/stats");
         if (jsonOutput) {
             JsonPrinter.print(response);
             return;
         }
 
+        // node info에서 타입 조회
+        String nodeType = "unknown";
+        try {
+            String infoResponse = this.context.getRestApiClient().get("/nodes/" + nodeId);
+            JsonNode info = this.objectMapper.readTree(infoResponse);
+            nodeType = info.path("type").asText("unknown");
+        } catch (Exception ignored) {
+        }
+
         JsonNode snap = this.objectMapper.readTree(response);
-        System.out.println("Node: " + args[2]);
-        System.out.println("  In:       " + snap.path("inCount").asText("0") + " msg / "
-                + formatBytes(snap.path("inBytes").asLong()));
-        System.out.println("  Out:      " + snap.path("outCount").asText("0") + " msg / "
-                + formatBytes(snap.path("outBytes").asLong()));
-        System.out.println("  Errors:   " + snap.path("errorCount").asText("0"));
-        System.out.println("  Avg Time: " + snap.path("avgTimeMs").asText("0") + " ms");
-        System.out.println("  P99 Time: " + snap.path("p99TimeMs").asText("0") + " ms");
+        long inCount = snap.path("inCount").asLong(0);
+        long outCount = snap.path("outCount").asLong(0);
+        long inBytes = snap.path("inBytes").asLong(0);
+        long outBytes = snap.path("outBytes").asLong(0);
+        long errorCount = snap.path("errorCount").asLong(0);
+        long avgTimeMs = snap.path("avgTimeMs").asLong(0);
+        long p99TimeMs = snap.path("p99TimeMs").asLong(0);
+
+        long filtered = inCount - outCount;
+        double filteredPct = inCount > 0 ? (double) filtered / inCount * 100 : 0;
+
+        System.out.println("Node: " + nodeId + " (" + nodeType + ")");
+        System.out.println("  Status:     RUNNING");
+        System.out.printf("  In:         %,d msg / %s%n", inCount, formatBytes(inBytes));
+        System.out.printf("  Out:        %,d msg / %s%n", outCount, formatBytes(outBytes));
+        System.out.printf("  Filtered:   %,d (%.1f%%)%n", filtered, filteredPct);
+        System.out.printf("  Errors:     %d%n", errorCount);
+        System.out.printf("  Avg Time:   %.1f ms%n", (double) avgTimeMs);
+        System.out.printf("  P99 Time:   %.1f ms%n", (double) p99TimeMs);
     }
 
     private String formatBytes(long bytes) {

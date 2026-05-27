@@ -21,14 +21,17 @@ public class WireAggregator {
 
     private final String topic;
 
+    private final LongAdder deliveredBytes = new LongAdder();
+
     public WireAggregator(String wireId, String transport, String topic) {
         this.wireId = wireId;
         this.transport = transport;
         this.topic = Objects.nonNull(topic) ? topic : "";
     }
 
-    public void recordDeliver() {
+    public void recordDeliver(long bytes) {
         this.delivered.increment();
+        this.deliveredBytes.add(bytes);
     }
 
     public void recordDrop() {
@@ -49,18 +52,19 @@ public class WireAggregator {
                 this.transport,
                 this.topic,
                 this.delivered.sum(),
+                this.deliveredBytes.sum(),
                 this.queueSize.get(),
                 this.dropped.sum(),
                 this.mqttRttMs.get()
         );
     }
 
-
     public record Snapshot(
             String wireId,
             String transport,
             String topic,
             long delivered,
+            long deliveredBytes,
             long queueSize,
             long dropped,
             long mqttRttMs

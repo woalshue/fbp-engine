@@ -1,8 +1,13 @@
 package com.fbp.engine.api;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fbp.engine.core.Flow;
+import com.fbp.engine.core.MqttBridgeConnection;
+import com.fbp.engine.engine.FlowChangeRecord;
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
+import com.fbp.engine.metrics.collector.FlowAggregator;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.JsonFlowParser;
 import com.fbp.engine.parser.NodeDefinition;
@@ -23,10 +28,12 @@ public class FlowHandler implements HttpHandler {
     private final FlowPatchManager patchManager;
     private final JsonFlowParser parser = new JsonFlowParser();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final MetricsCollector metricsCollector;
 
-    public FlowHandler(FlowManager flowManager, FlowPatchManager patchManager) {
+    public FlowHandler(FlowManager flowManager, FlowPatchManager patchManager, MetricsCollector metricsCollector) {
         this.flowManager = flowManager;
         this.patchManager = patchManager;
+        this.metricsCollector = metricsCollector;
     }
 
     @Override
@@ -69,12 +76,40 @@ public class FlowHandler implements HttpHandler {
             } else if ("DELETE".equals(method) && path.matches("/flows/[^/]+")) {
                 this.handleDelete(exchange, this.extractFlowId(path));
 
+            } else if ("GET".equals(method) && path.matches("/flows/[^/]+") && !path.contains("/nodes") && !path.contains("/wires")) {
+                this.handleStatus(exchange, this.extractFlowId(path));
+
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/stop")) {
+                this.handleStop(exchange, this.extractFlowId(path));
+
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/restart")) {
+                this.handleRestart(exchange, this.extractFlowId(path));
+
+            } else if ("GET".equals(method) && path.matches("/flows/[^/]+/nodes")) {
+                this.handleListNodes(exchange, this.extractFlowId(path));
+
+            } else if ("GET".equals(method) && path.matches("/flows/[^/]+/wires")) {
+                this.handleListWires(exchange, this.extractFlowId(path));
+            } else if ("POST".equals(method) && path.matches("/flows/[^/]+/start")) {
+                this.handleStart(exchange, this.extractFlowId(path));
             } else {
                 ApiResponse.sendError(exchange, 405, "Method Not Allowed");
             }
         } catch (Exception e) {
             log.error("[FlowHandler] 처리 중 오류: {}", e.getMessage());
             ApiResponse.sendError(exchange, 500, e.getMessage());
+        }
+    }
+
+    // POST /flows/{id}/start
+    private void handleStart(HttpExchange exchange, String flowId) throws IOException {
+        try {
+            this.flowManager.start(flowId);
+            ApiResponse.send(exchange, 200, Map.of(
+                    "message", "플로우 시작 완료: " + flowId
+            ));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
         }
     }
 
@@ -93,17 +128,14 @@ public class FlowHandler implements HttpHandler {
                     // 값 타입이 String과 FlowStatus 등 혼합이라 컴파일러가 타입을 추론하지 못해서임
                     return Map.<String, Object>of(
                             "id", id,
-                            "name", Objects.nonNull(definition.getName()) ? definition.getName() : "", // name이 널이면 빈 문자열로 대체
-                            "status", this.flowManager.getStatus(id).name()
+                            "name", Objects.nonNull(definition.getName()) ? definition.getName() : "",
+                            "status", this.flowManager.getStatus(id).name(),
+                            "transport", definition.isMqttTransport() ? "mqtt" : "local",
+                            "nodeCount", this.flowManager.getFlow(id).getNodes().size(),
+                            "wireCount", this.flowManager.getFlow(id).getConnections().size()
                     );
                 })
                 .toList(); // 스트림을 다시 List로 수집
-
-        // 결과 예시
-        // [
-        //   {"id": "flow1", "name": "온도 모니터링", "status": "RUNNING"},
-        //   {"id": "flow2", "name": "", "status": "STOPPED"}
-        // ]
 
         ApiResponse.send(exchange, 200, result);
     }
@@ -160,7 +192,7 @@ public class FlowHandler implements HttpHandler {
     private void handleAddNode(HttpExchange exchange, String flowId) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes());
 
-        if(body.isBlank()) {
+        if (body.isBlank()) {
             ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
             return;
         }
@@ -193,7 +225,7 @@ public class FlowHandler implements HttpHandler {
     private void handleAddWire(HttpExchange exchange, String flowId) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes());
 
-        if(body.isBlank()) {
+        if (body.isBlank()) {
             ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
             return;
         }
@@ -225,7 +257,7 @@ public class FlowHandler implements HttpHandler {
     private void handleUpdateConfig(HttpExchange exchange, String flowId, String nodeId) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes());
 
-        if(body.isBlank()) {
+        if (body.isBlank()) {
             ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다");
             return;
         }
@@ -245,7 +277,7 @@ public class FlowHandler implements HttpHandler {
     private void handlePatch(HttpExchange exchange, String flowId) throws IOException {
         String body = new String(exchange.getRequestBody().readAllBytes());
 
-        if(body.isBlank()) {
+        if (body.isBlank()) {
             ApiResponse.sendError(exchange, 400, "요청 본문이 비어있습니다.");
             return;
         }
@@ -301,6 +333,147 @@ public class FlowHandler implements HttpHandler {
         }
     }
 
+    // GET /flows/{id} - 플로우 상태 상세
+    private void handleStatus(HttpExchange exchange, String flowId) throws Exception {
+        try {
+            FlowDefinition def = this.flowManager.getDefinition(flowId);
+            Flow flow = this.flowManager.getFlow(flowId);
+            FlowManager.FlowStatus status = this.flowManager.getStatus(flowId);
+
+            String transport = def.isMqttTransport() && Objects.nonNull(def.getTransport())
+                    ? "mqtt (" + def.getTransport().getBroker() + ", QoS = " + def.getTransport().getQos() + ")"
+                    : "local";
+
+            List<FlowChangeRecord> history = this.patchManager.getHistory(flowId);
+            String revision = "-";
+            if (!history.isEmpty()) {
+                FlowChangeRecord last = history.get(history.size() - 1);
+
+                revision = last.getRevision() + " (last patched " + formatTimestamp(last.getTimestamp())
+                        + " by " + last.getAuthor() + ")";
+            }
+
+            FlowAggregator.Snapshot snap = this.metricsCollector.getFlowSnapshot(flowId);
+            long processed = snap != null ? snap.processed() : 0;
+            long errors = snap != null ? snap.errors() : 0;
+            double errorRate = processed > 0 ? (double) errors / processed * 100 : 0;
+
+            long startTime = this.flowManager.getStartTime(flowId);
+            long uptimeMs = startTime > 0
+                    ? System.currentTimeMillis() - startTime
+                    : 0;
+            String uptime = formatUptime(uptimeMs);
+
+            ApiResponse.send(exchange, 200, Map.ofEntries(
+                    Map.entry("id", flowId),
+                    Map.entry("name", Objects.nonNull(def.getName()) ? def.getName() : ""),
+                    Map.entry("status", status.name()),
+                    Map.entry("transport", transport),
+                    Map.entry("nodeCount", flow.getNodes().size()),
+                    Map.entry("wireCount", flow.getConnections().size()),
+                    Map.entry("revision", revision),
+                    Map.entry("processed", processed),
+                    Map.entry("errors", errors),
+                    Map.entry("errorRate", String.format("%.3f%%", errorRate)),
+                    Map.entry("uptime", uptime)
+            ));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 404, e.getMessage());
+        }
+    }
+
+    // POST /flows/{id}/stop
+    private void handleStop(HttpExchange exchange, String flowId) throws Exception {
+        try {
+            this.flowManager.stop(flowId);
+            ApiResponse.send(exchange, 200, Map.of(
+                    "message", "플로우 정지 완료: " + flowId
+            ));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // POST /flows/{id}/restart
+    private void handleRestart(HttpExchange exchange, String flowId) throws Exception {
+        try {
+            this.flowManager.restart(flowId);
+            ApiResponse.send(exchange, 200, Map.of(
+                    "message", "플로우 재시작 완료: " + flowId
+            ));
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 400, e.getMessage());
+        }
+    }
+
+    // GET /flows/{id}/nodes - 노드 목록
+    private void handleListNodes(HttpExchange exchange, String flowId) throws Exception {
+        try {
+            Flow flow = this.flowManager.getFlow(flowId);
+            FlowDefinition def = this.flowManager.getDefinition(flowId);
+
+            List<Map<String, Object>> nodes = flow.getNodes().stream()
+                    .map(node -> {
+                        // NodeDefinition에서 type 가져오기
+                        String nodeType = def.getNodes().stream()
+                                .filter(n -> n.getId().equals(node.getId()))
+                                .findFirst()
+                                .map(n -> n.getType())
+                                .orElse("unknown");
+
+                        return Map.<String, Object>of(
+                                "id", node.getId(),
+                                "type", nodeType,
+                                "status", "RUNNING"
+                        );
+                    })
+                    .toList();
+
+            ApiResponse.send(exchange, 200, nodes);
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 404, e.getMessage());
+        }
+    }
+
+    // GET /flows/{id}/wires - 연결 목록
+    private void handleListWires(HttpExchange exchange, String flowId) throws IOException {
+        try {
+            Flow flow = this.flowManager.getFlow(flowId);
+            FlowDefinition def = this.flowManager.getDefinition(flowId);
+
+            List<Map<String, Object>> wires = flow.getConnections().stream()
+                    .map(conn -> {
+                        // ConnectionDefinition에서 from/to 가져오기
+                        String from = def.getConnections().stream()
+                                .filter(c -> Objects.equals(c.getSourceNodeId() + "." + c.getSourcePort()
+                                        + "_to_" + c.getTargetNodeId() + "." + c.getTargetPort(), conn.getId()))
+                                .findFirst()
+                                .map(c -> c.getSourceNodeId() + ":" + c.getSourcePort())
+                                .orElse("");
+
+                        String to = def.getConnections().stream()
+                                .filter(c -> Objects.equals(c.getSourceNodeId() + "." + c.getSourcePort()
+                                        + "_to_" + c.getTargetNodeId() + "." + c.getTargetPort(), conn.getId()))
+                                .findFirst()
+                                .map(c -> c.getTargetNodeId() + ":" + c.getTargetPort())
+                                .orElse("");
+
+                        return Map.<String, Object>of(
+                                "id", conn.getId(),
+                                "from", from,
+                                "to", to,
+                                "transport", conn instanceof MqttBridgeConnection ? "mqtt" : "local",
+                                "queueSize", conn.getBufferSize()
+                        );
+                    })
+                    .toList();
+
+            ApiResponse.send(exchange, 200, wires);
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 404, e.getMessage());
+        }
+    }
+
     // X-User-Id 헤더에서 author 추출
     private String getAuthor(HttpExchange exchange) {
         String author = exchange.getRequestHeaders().getFirst("X-User-Id");
@@ -316,5 +489,19 @@ public class FlowHandler implements HttpHandler {
     private String extractLastId(String path) {
         // lastIndexOf 로 마지막 / 이후 추출
         return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    private String formatUptime(long uptimeMs) {
+        long seconds = uptimeMs / 1000;
+        long hours = seconds / 3600;
+        long minutes = (seconds % 3600) / 60;
+        long secs = seconds % 60;
+        return String.format("%dh %dm %ds", hours, minutes, secs);
+    }
+
+    private String formatTimestamp(long timestamp) {
+        return java.time.Instant.ofEpochMilli(timestamp)
+                .atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
     }
 }

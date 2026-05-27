@@ -54,8 +54,9 @@ public class LocalConnection implements Connection {
             this.buffer.put(message); // 버퍼에 메시지 저장
 
             // 메트릭 수집
-            if(Objects.nonNull(this.metricsCollector)) {
-                this.metricsCollector.recordWireDeliver(this.flowId, this.id);
+            if (Objects.nonNull(this.metricsCollector)) {
+                long bytes = message.toString().getBytes().length;
+                this.metricsCollector.recordWireDeliver(this.flowId, this.id, bytes);
             }
         } catch (InterruptedException e) {
             // 인터럽트 발생 시 현재 스레드의 상태 재설정하고 종료

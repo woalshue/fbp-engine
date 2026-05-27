@@ -65,7 +65,8 @@ public class MqttBridgeConnection implements Connection {
 
             // 메트릭 수집
             if(Objects.nonNull(this.metricsCollector)) {
-                this.metricsCollector.recordWireDeliver(this.flowId, this.id);
+                long bytes = message.toString().getBytes().length;
+                this.metricsCollector.recordWireDeliver(this.flowId, this.id, bytes);
             }
 
             log.debug("[MqttBridgeConnection] 메시지 발행: topic = {}", this.topic);

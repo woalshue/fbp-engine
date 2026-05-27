@@ -2,8 +2,11 @@ package com.fbp.engine.api;
 
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
-import com.fbp.engine.metrics.MetricsCollector;
+
+import com.fbp.engine.metrics.collector.InfluxDbConfig;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.sun.net.httpserver.HttpServer;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.InetSocketAddress;
@@ -12,28 +15,30 @@ import java.util.concurrent.Executors;
 
 // HttpServer 기반 REST API 서버
 @Slf4j
+@RequiredArgsConstructor
 public class HttpApiServer {
 
     private final int port;
     private final FlowManager flowManager;
-    private final FlowPatchManager patchManager;
     private final MetricsCollector collector;
+    private final FlowPatchManager patchManager;
+    private final InfluxDbConfig influxDbConfig;
     private HttpServer server;
 
     public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector, FlowPatchManager patchManager) {
-        this.port = port;
-        this.flowManager = flowManager;
-        this.collector = collector;
-        this.patchManager = patchManager;
+        this(port, flowManager, collector, patchManager, InfluxDbConfig.fromEnv());
     }
 
     public void start() throws Exception {
         this.server = HttpServer.create(new InetSocketAddress(this.port), 0);
 
         RouterHandler router = new RouterHandler(
-                new FlowHandler(this.flowManager, this.patchManager),
+                new FlowHandler(this.flowManager, this.patchManager, this.collector),
                 new MetricsHandler(this.flowManager, this.collector),
-                new HealthHandler(this.flowManager)
+                new HealthHandler(this.flowManager),
+                new NodeHandler(this.flowManager, this.collector),
+                new WireHandler(this.flowManager, this.collector),
+                new StatsHandler(this.flowManager, this.collector, this.influxDbConfig)
         );
 
         // 모든 요청을 "/" 컨텍스트로 받음 (단일 컨텍스트로 통합)

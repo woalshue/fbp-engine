@@ -32,21 +32,22 @@ public class FlowCommand {
 
         try {
             switch (args[1]) {
-                case "list"          -> this.list(jsonOutput);
-                case "deploy"        -> this.deploy(args, jsonOutput);
-                case "stop"          -> this.stop(args, jsonOutput);
-                case "restart"       -> this.restart(args, jsonOutput);
-                case "remove"        -> this.remove(args, jsonOutput);
-                case "status"        -> this.status(args, jsonOutput);
-                case "patch"         -> this.patch(args, jsonOutput);
-                case "add-node"      -> this.addNode(args, jsonOutput);
-                case "remove-node"   -> this.removeNode(args, jsonOutput);
-                case "add-wire"      -> this.addWire(args, jsonOutput);
-                case "remove-wire"   -> this.removeWire(args, jsonOutput);
+                case "list" -> this.list(jsonOutput);
+                case "deploy" -> this.deploy(args, jsonOutput);
+                case "stop" -> this.stop(args, jsonOutput);
+                case "restart" -> this.restart(args, jsonOutput);
+                case "remove" -> this.remove(args, jsonOutput);
+                case "status" -> this.status(args, jsonOutput);
+                case "patch" -> this.patch(args, jsonOutput);
+                case "add-node" -> this.addNode(args, jsonOutput);
+                case "remove-node" -> this.removeNode(args, jsonOutput);
+                case "add-wire" -> this.addWire(args, jsonOutput);
+                case "remove-wire" -> this.removeWire(args, jsonOutput);
                 case "update-config" -> this.updateConfig(args, jsonOutput);
-                case "history"       -> this.history(args, jsonOutput);
-                case "rollback"      -> this.rollback(args, jsonOutput);
-                default              -> System.out.println("알 수 없는 명령어: " + args[1]);
+                case "history" -> this.history(args, jsonOutput);
+                case "rollback" -> this.rollback(args, jsonOutput);
+                case "start" -> this.start(args, jsonOutput);
+                default -> System.out.println("알 수 없는 명령어: " + args[1]);
             }
         } catch (Exception e) {
             System.out.println("오류: " + e.getMessage());
@@ -164,6 +165,7 @@ public class FlowCommand {
         System.out.println("  Processed: " + flow.path("processed").asText("0") + " messages");
         System.out.println("  Errors:    " + flow.path("errors").asText("0"));
         System.out.println("  Revision:  " + flow.path("revision").asText("-"));
+        System.out.println("  Uptime:    " + flow.path("uptime").asText("-"));
     }
 
     // flow patch <id> <file>
@@ -173,13 +175,81 @@ public class FlowCommand {
             return;
         }
 
+        String flowId = args[2];
         String json = Files.readString(Path.of(args[3]));
-        String response = this.context.getRestApiClient().patch("/flows/" + args[2], json, "cli-user");
+
         if (jsonOutput) {
+            String response = this.context.getRestApiClient().patch("/flows/" + flowId, json, "cli-user");
             JsonPrinter.print(response);
             return;
         }
-        System.out.println("패치 완료: " + response);
+
+        // diff 계산을 위해 현재 플로우 정의 조회
+        String currentJson = this.context.getRestApiClient().get("/flows/" + flowId);
+        JsonNode currentDef = this.objectMapper.readTree(currentJson);
+        JsonNode newDef = this.objectMapper.readTree(json);
+
+        // diff 계산
+        JsonNode currentNodes = currentDef.path("nodes");
+        JsonNode newNodes = newDef.path("nodes");
+        JsonNode currentConns = currentDef.path("connections");
+        JsonNode newConns = newDef.path("connections");
+
+        // 추가/제거된 노드 계산
+        List<String> currentNodeIds = new ArrayList<>();
+        List<String> newNodeIds = new ArrayList<>();
+        currentNodes.forEach(n -> currentNodeIds.add(n.path("id").asText()));
+        newNodes.forEach(n -> newNodeIds.add(n.path("id").asText()));
+
+        List<String> addedNodes = newNodeIds.stream().filter(id -> !currentNodeIds.contains(id)).toList();
+        List<String> removedNodes = currentNodeIds.stream().filter(id -> !newNodeIds.contains(id)).toList();
+        long changedNodes = newNodes.size() - addedNodes.size();
+
+        // 추가/제거된 연결 계산
+        List<String> currentWireIds = new ArrayList<>();
+        List<String> newWireIds = new ArrayList<>();
+        currentConns.forEach(c -> currentWireIds.add(c.path("from").asText() + "→" + c.path("to").asText()));
+        newConns.forEach(c -> newWireIds.add(c.path("from").asText() + "→" + c.path("to").asText()));
+
+        List<String> addedWires = newWireIds.stream().filter(w -> !currentWireIds.contains(w)).toList();
+        List<String> removedWires = currentWireIds.stream().filter(w -> !newWireIds.contains(w)).toList();
+
+        // diff 출력
+        System.out.printf("Calculating diff... (+%d node, +%d wires, ~%d nodes, -%d)%n",
+                addedNodes.size(), addedWires.size(), changedNodes, removedNodes.size());
+        System.out.println("Applying:");
+
+        // 추가된 노드 출력
+        for (String nodeId : addedNodes) {
+            String nodeType = "unknown";
+            for (JsonNode n : newNodes) {
+                if (n.path("id").asText().equals(nodeId)) {
+                    nodeType = n.path("type").asText();
+                    break;
+                }
+            }
+            System.out.printf("  + node '%s' (%s)%n", nodeId, nodeType);
+        }
+
+        // 추가된 연결 출력
+        for (String wire : addedWires) {
+            System.out.printf("  + wire %s%n", wire);
+        }
+
+        // 제거된 노드 출력
+        for (String nodeId : removedNodes) {
+            System.out.printf("  - node '%s'%n", nodeId);
+        }
+
+        // 제거된 연결 출력
+        for (String wire : removedWires) {
+            System.out.printf("  - wire %s%n", wire);
+        }
+
+        // 패치 적용
+        String response = this.context.getRestApiClient().patch("/flows/" + flowId, json, "cli-user");
+        JsonNode result = this.objectMapper.readTree(response);
+        System.out.println("Patch applied. Revision: " + result.path("revision").asText("-"));
     }
 
     // flow add-node <id> <spec>
@@ -306,10 +376,28 @@ public class FlowCommand {
         System.out.println("롤백 완료: revision=" + args[3]);
     }
 
+    // flow start <id>
+    private void start(String[] args, boolean jsonOutput) throws Exception {
+        if (args.length < 3) {
+            System.out.println("사용법: flow start <id>");
+            return;
+        }
+
+        String response = this.context.getRestApiClient().post("/flows/" + args[2] + "/start", "");
+
+        if (jsonOutput) {
+            JsonPrinter.print(response);
+            return;
+        }
+
+        System.out.println("시작 완료: " + args[2]);
+    }
+
     private void printHelp() {
         System.out.println("사용법: flow <command> [options]");
         System.out.println("  list                              - 플로우 목록");
         System.out.println("  deploy <file>                     - 플로우 배포");
+        System.out.println("  start <id>                        - 플로우 시작");
         System.out.println("  stop <id>                         - 플로우 정지");
         System.out.println("  restart <id>                      - 플로우 재시작");
         System.out.println("  remove <id>                       - 플로우 삭제");

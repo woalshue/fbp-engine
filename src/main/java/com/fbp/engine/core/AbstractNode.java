@@ -3,6 +3,7 @@ package com.fbp.engine.core;
 import com.fbp.engine.message.Message;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,7 +25,7 @@ public abstract class AbstractNode implements Node {
     }
 
     protected void addInputPort(String name) {
-        if(Objects.isNull(name) || name.isBlank()) {
+        if (Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
 
@@ -32,7 +33,7 @@ public abstract class AbstractNode implements Node {
     }
 
     protected void addOutputPort(String name) {
-        if(Objects.isNull(name) || name.isBlank()) {
+        if (Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
 
@@ -40,7 +41,7 @@ public abstract class AbstractNode implements Node {
     }
 
     public InputPort getInputPort(String name) {
-        if(Objects.isNull(name) || name.isBlank()) {
+        if (Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
 
@@ -48,7 +49,7 @@ public abstract class AbstractNode implements Node {
     }
 
     public OutputPort getOutputPort(String name) {
-        if(Objects.isNull(name) || name.isBlank()) {
+        if (Objects.isNull(name) || name.isBlank()) {
             throw new IllegalArgumentException();
         }
 
@@ -56,17 +57,17 @@ public abstract class AbstractNode implements Node {
     }
 
     protected void send(String portName, Message message) {
-        if(Objects.isNull(portName) || portName.isBlank() || Objects.isNull(message)) {
+        if (Objects.isNull(portName) || portName.isBlank() || Objects.isNull(message)) {
             throw new IllegalArgumentException();
         }
 
         OutputPort outputPort = this.outputPorts.get(portName);
 
-        if(Objects.isNull(outputPort)) {
+        if (Objects.isNull(outputPort)) {
             log.warn("[{}] 포트 '{}'가 존재하지 않아 메시지를 전달할 수 없습니다.", this.id, portName);
         }
 
-        if(Objects.nonNull(outputPort)) {
+        if (Objects.nonNull(outputPort)) {
             outputPort.send(message);
         }
     }
@@ -90,7 +91,7 @@ public abstract class AbstractNode implements Node {
 
             OutputPort errorPort = this.outputPorts.get("error");
 
-            if(Objects.nonNull(errorPort)) {
+            if (Objects.nonNull(errorPort)) {
                 Map<String, Object> errorPayload = new HashMap<>();
                 errorPayload.put("nodeId", this.id);
                 errorPayload.put("errorMessage", e.getMessage());
@@ -109,5 +110,13 @@ public abstract class AbstractNode implements Node {
     @Override
     public void shutdown() {
         log.info("[{}] Shutdown", this.id);
+    }
+
+    public Map<String, InputPort> getInputPorts() {
+        return Collections.unmodifiableMap(this.inputPorts);
+    }
+
+    public Map<String, OutputPort> getOutputPorts() {
+        return Collections.unmodifiableMap(this.outputPorts);
     }
 }

@@ -137,11 +137,11 @@ public class MetricsCollector {
     }
 
     // 연결 전달 이벤트
-    public void recordWireDeliver(String flowId, String wireId) {
+    public void recordWireDeliver(String flowId, String wireId, long bytes) {
 
         boolean offered = this.queue.offer(
                 MetricsEvent.builder(MetricsEvent.Type.WIRE_DELIVER)
-                        .flowId(flowId).wireId(wireId)
+                        .flowId(flowId).wireId(wireId).bytes(bytes)
                         .build()
         );
 
@@ -227,7 +227,7 @@ public class MetricsCollector {
             }
             case WIRE_DELIVER -> {
                 WireAggregator agg = getOrCreateWireAggregator(event.getFlowId(), event.getWireId());
-                agg.recordDeliver();
+                agg.recordDeliver(event.getBytes());
             }
             case WIRE_DROP -> {
                 WireAggregator agg = getOrCreateWireAggregator(event.getFlowId(), event.getWireId());
@@ -464,5 +464,31 @@ public class MetricsCollector {
         if (!offered) {
             this.eventDropCount.increment();
         }
+    }
+
+    public NodeAggregator.Snapshot getNodeSnapshot(String flowId, String nodeId) {
+        String key = flowId + ":" + nodeId;
+        NodeAggregator agg = this.nodeAggregators.get(key);
+
+        return Objects.nonNull(agg)
+                ? agg.snapshot()
+                : null;
+    }
+
+    public WireAggregator.Snapshot getWireSnapshot(String flowId, String wireId) {
+        String key = flowId + ":" + wireId;
+        WireAggregator agg = this.wireAggregators.get(key);
+
+        return Objects.nonNull(agg)
+                ? agg.snapshot()
+                : null;
+    }
+
+    public FlowAggregator.Snapshot getFlowSnapshot(String flowId) {
+        FlowAggregator agg = this.flowAggregators.get(flowId);
+
+        return Objects.nonNull(agg)
+                ? agg.snapshot()
+                : null;
     }
 }

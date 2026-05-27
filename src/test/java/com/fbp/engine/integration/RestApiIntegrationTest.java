@@ -4,7 +4,8 @@ import com.fbp.engine.api.HttpApiServer;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
-import com.fbp.engine.metrics.MetricsCollector;
+import com.fbp.engine.metrics.collector.InfluxDbConfig;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.node.PrintNode;
 import com.fbp.engine.registry.NodeRegistry;
 import lombok.extern.slf4j.Slf4j;
@@ -49,7 +50,9 @@ class RestApiIntegrationTest {
 
         FlowEngine engine = new FlowEngine();
         this.flowManager = new FlowManager(engine, registry);
-        this.collector = new MetricsCollector();
+
+        InfluxDbConfig influxDbConfig = InfluxDbConfig.fromEnv();
+        this.collector = new MetricsCollector(influxDbConfig);
 
         FlowPatchManager patchManager = new FlowPatchManager(this.flowManager, engine, registry);
 
