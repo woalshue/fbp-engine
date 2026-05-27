@@ -15,10 +15,10 @@ public class InfluxQueryClient {
 
     private final InfluxDBClient client;
     private final QueryApi queryApi;
-    private final String org;
+    private final String orgName;
 
     public InfluxQueryClient(String url, String token, String org) {
-        this.org = org;
+        this.orgName = org;
         this.client = InfluxDBClientFactory.create(url, token.toCharArray(), org);
         this.queryApi = this.client.getQueryApi();
     }
@@ -84,7 +84,7 @@ public class InfluxQueryClient {
         List<Map<String, Object>> results = new ArrayList<>();
 
         try {
-            List<FluxTable> tables = this.queryApi.query(flux, this.org);
+            List<FluxTable> tables = this.queryApi.query(flux, this.orgName);
 
             for (FluxTable table : tables) {
                 for (FluxRecord record : table.getRecords()) {
