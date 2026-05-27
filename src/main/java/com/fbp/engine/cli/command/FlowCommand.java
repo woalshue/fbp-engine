@@ -25,7 +25,7 @@ public class FlowCommand {
     }
 
     public void execute(String[] args, boolean jsonOutput) {
-        if (args.length > 2) {
+        if (args.length < 2) {
             this.printHelp();
             return;
         }
