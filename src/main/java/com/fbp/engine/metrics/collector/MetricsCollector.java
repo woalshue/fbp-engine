@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 
 // 전체 메트릭 수집 통합 - Hot/Cold Path 분리
@@ -43,7 +44,13 @@ public class MetricsCollector {
     // 드롭 카운터
     private final LongAdder eventDropCount = new LongAdder();
 
+    // 샘플링 카운터
+    private final AtomicInteger sensorRawCounter = new AtomicInteger(0);
+
+    private final InfluxDbConfig config;
+
     public MetricsCollector(InfluxDbConfig config) {
+        this.config = config;
         this.queue = new MetricsQueue(100_000);
         this.bucketer = new TimeWindowBucketer();
         this.domainExtractor = new DomainMetricsExtractor(this.queue);
@@ -230,14 +237,20 @@ public class MetricsCollector {
                 this.bucketer.record(event.getPortName(), event.getDomainValue(), event.getTimestamp());
             }
             case SENSOR_RAW -> {
-                Point point = Point.measurement("sensor_raw")
-                        .addTag("flow_id", event.getFlowId())
-                        .addTag("node_id", event.getNodeId())
-                        .addTag("sensor_name", event.getSensorName())
-                        .addTag("location", event.getLocation())
-                        .addField("value", event.getDomainValue())
-                        .time(event.getTimestamp(), WritePrecision.MS);
-                this.influxWriter.write(point);
+                // 샘플링 - sampleRate마다 1개만 기록
+                int count = this.sensorRawCounter.incrementAndGet();
+
+                if (count % this.config.getSampleRate() == 0) {
+                    Point point = Point.measurement("sensor_raw")
+                            .addTag("flow_id", event.getFlowId())
+                            .addTag("node_id", event.getNodeId())
+                            .addTag("sensor_name", event.getSensorName())
+                            .addTag("location", event.getLocation())
+                            .addField("value", event.getDomainValue())
+                            .time(event.getTimestamp(), WritePrecision.MS);
+
+                    this.influxWriter.write(point);
+                }
             }
             case RULE_HIT -> {
                 String key = event.getFlowId() + ":" + event.getNodeId() + ":" + event.getPortName();
@@ -322,6 +335,7 @@ public class MetricsCollector {
                     .addTag("flow_id", flowId)
                     .addTag("wire_id", snap.wireId())
                     .addTag("transport", snap.transport())
+                    .addTag("topic", snap.topic())
                     .addField("delivered", snap.delivered())
                     .addField("queue_size", snap.queueSize())
                     .addField("dropped", snap.dropped())
@@ -332,16 +346,16 @@ public class MetricsCollector {
 
         // rule hit 카운트
         this.ruleHitCounters.forEach((key, counter) -> {
-            String[] parts  = key.split(":");
-            String flowId   = parts[0];
-            String nodeId   = parts[1];
+            String[] parts = key.split(":");
+            String flowId = parts[0];
+            String nodeId = parts[1];
             String ruleName = parts[2];
 
             Point point = Point.measurement("domain_rule_hits")
-                    .addTag("flow_id",   flowId)
-                    .addTag("node_id",   nodeId)
+                    .addTag("flow_id", flowId)
+                    .addTag("node_id", nodeId)
                     .addTag("rule_name", ruleName)
-                    .addField("count",   counter.sum())
+                    .addField("count", counter.sum())
                     .time(now, WritePrecision.MS);
             this.influxWriter.write(point);
         });
@@ -389,7 +403,7 @@ public class MetricsCollector {
     private WireAggregator getOrCreateWireAggregator(String flowId, String wireId) {
 
         String key = flowId + ":" + wireId;
-        return this.wireAggregators.computeIfAbsent(key, k -> new WireAggregator(wireId, "local"));
+        return this.wireAggregators.computeIfAbsent(key, k -> new WireAggregator(wireId, "local", ""));
     }
 
     public long getEventDropCount() {
@@ -431,7 +445,7 @@ public class MetricsCollector {
                         .build()
         );
 
-        if(!offered) {
+        if (!offered) {
             this.eventDropCount.increment();
         }
     }
@@ -447,7 +461,7 @@ public class MetricsCollector {
                         .build()
         );
 
-        if(!offered) {
+        if (!offered) {
             this.eventDropCount.increment();
         }
     }
