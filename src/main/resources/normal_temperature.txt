@@ -1,4 +1,4 @@
-Message(id=d9d8f41e-3e2d-4cf7-bddd-8e815db97baa, payload={sensorId=sensor, temperature=28.7, unit=°C, timestamp=1779867574293}, timestamp=1779867574293, sourcePort=null)
-Message(id=d8192686-8c07-4e3a-9c2d-a6f114889ed6, payload={sensorId=sensor, temperature=26.7, unit=°C, timestamp=1779867578295}, timestamp=1779867578295, sourcePort=null)
-Message(id=ca15aa33-1ad3-4122-b24a-50f49715656e, payload={sensorId=sensor, temperature=20.5, unit=°C, timestamp=1779867579299}, timestamp=1779867579299, sourcePort=null)
-Message(id=1d529ce2-f4b1-44b2-a2e9-a9223911d033, payload={sensorId=sensor, temperature=25.1, unit=°C, timestamp=1779867581298}, timestamp=1779867581298, sourcePort=null)
+Message(id=ef5b00d3-64a2-46ff-ac9d-95df450d9864, payload={temperature=28.2, sensorId=sensor, timestamp=1779944097034, unit=°C}, timestamp=1779944097034, sourcePort=null)
+Message(id=f35cd2af-407f-497e-ab56-a2854faf736b, payload={temperature=26.7, sensorId=sensor, timestamp=1779944100034, unit=°C}, timestamp=1779944100034, sourcePort=null)
+Message(id=98d09f84-0454-436c-a3a5-e5bca2a19b2a, payload={temperature=22.1, sensorId=sensor, timestamp=1779944101036, unit=°C}, timestamp=1779944101036, sourcePort=null)
+Message(id=e6e61347-258f-4f89-aaa3-5ed1ccee8894, payload={temperature=20.1, sensorId=sensor, timestamp=1779944103036, unit=°C}, timestamp=1779944103036, sourcePort=null)
