@@ -1,6 +1,7 @@
 package com.fbp.engine.engine;
 
 import com.fbp.engine.core.*;
+import com.fbp.engine.metrics.collector.MetricsCollector;
 import com.fbp.engine.parser.ConnectionDefinition;
 import com.fbp.engine.parser.FlowDefinition;
 import com.fbp.engine.parser.TransportDefinition;
@@ -12,16 +13,27 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
-@RequiredArgsConstructor
 public class BridgeConnectionFactory {
 
     private final MessageSerializer serializer;
     private final int bufferCapacity;
+    private final MetricsCollector metricsCollector;
 
     // 플로우 별 풀 캐시 - 플로우 당 풀 하나만 생성해서 공유
     private final Map<String, MqttClientPool> poolCache = new ConcurrentHashMap<>(); // flowId, pool
+
     // cross-engine subscriber 전용 풀 (persistent session, cleanStart=false)
     private final Map<String, MqttClientPool> crossEngineSubPoolCache = new ConcurrentHashMap<>();
+
+    public BridgeConnectionFactory(MessageSerializer serializer, int bufferCapacity) {
+        this(serializer, bufferCapacity, null);
+    }
+
+    public BridgeConnectionFactory(MessageSerializer serializer, int bufferCapacity, MetricsCollector metricsCollector) {
+        this.serializer = serializer;
+        this.bufferCapacity = bufferCapacity;
+        this.metricsCollector = metricsCollector;
+    }
 
     public Connection create(ConnectionDefinition connDef, FlowDefinition flowDef) {
 
@@ -32,10 +44,10 @@ public class BridgeConnectionFactory {
         // 연결 별 transport 결정 (연결 별 override 우선, 없으면 플로우 기본값)
         boolean useMqtt;
 
-        if(connDef.isMqtt()) {
+        if (connDef.isMqtt()) {
             // 연결 별 명시적으로 mqtt
             useMqtt = true;
-        } else if(connDef.isLocal()) {
+        } else if (connDef.isLocal()) {
             // 연결 별 명시적으로 local
             useMqtt = false;
         } else {
@@ -43,7 +55,7 @@ public class BridgeConnectionFactory {
             useMqtt = flowDef.isMqttTransport();
         }
 
-        if(!useMqtt) {
+        if (!useMqtt) {
             log.debug("[BridgeConnectionFactory] LocalConnection 생성: {}", connId);
             return new LocalConnection(connId, this.bufferCapacity);
         }
@@ -68,11 +80,14 @@ public class BridgeConnectionFactory {
         String connId = buildConnId(connDef);
         String topic = buildCrossEngineTopic(flowDef.getId(), connDef);
         MqttClientPool pool = getOrCreatePool(flowDef);
-
         try {
+            MqttBridgeConnection conn = new MqttBridgeConnection(connId, topic, pool,
+                    this.serializer, this.bufferCapacity, MqttBridgeConnection.Mode.PUBLISH_ONLY);
+            if (Objects.nonNull(this.metricsCollector)) {
+                conn.setMetricsCollector(this.metricsCollector, flowDef.getId());
+            }
             log.info("[BridgeConnectionFactory] CrossEngine Publisher 생성: topic={}", topic);
-            return new MqttBridgeConnection(connId, topic, pool, this.serializer, this.bufferCapacity,
-                    MqttBridgeConnection.Mode.PUBLISH_ONLY);
+            return conn;
         } catch (Exception e) {
             throw new RuntimeException("CrossEngine Publisher 생성 실패: " + e.getMessage(), e);
         }
@@ -82,30 +97,26 @@ public class BridgeConnectionFactory {
     public Connection createCrossEngineSubscriber(ConnectionDefinition connDef, FlowDefinition flowDef) {
         String connId = buildConnId(connDef);
         String topic = buildCrossEngineTopic(flowDef.getId(), connDef);
-
-        // persistent session을 위해 stable client ID prefix 사용
         String stablePrefix = "fbp-ce-" + flowDef.getId() + "-" + connDef.getSourceNodeId();
         MqttClientPool pool = this.crossEngineSubPoolCache.computeIfAbsent(
                 flowDef.getId() + ":" + connId, key -> {
                     TransportDefinition transport = flowDef.getTransport();
                     try {
-                        return new MqttClientPool(
-                                transport.getBroker(),
-                                stablePrefix,
-                                1,                  // subscriber는 1개로 충분
-                                transport.getQos(),
-                                false               // cleanStart=false: persistent session
-                        );
+                        return new MqttClientPool(transport.getBroker(), stablePrefix,
+                                1, transport.getQos(), false);
                     } catch (Exception e) {
                         throw new RuntimeException("CrossEngine SubPool 생성 실패: " + e.getMessage(), e);
                     }
                 }
         );
-
         try {
+            MqttBridgeConnection conn = new MqttBridgeConnection(connId, topic, pool,
+                    this.serializer, this.bufferCapacity, MqttBridgeConnection.Mode.SUBSCRIBE_ONLY);
+            if (Objects.nonNull(this.metricsCollector)) {
+                conn.setMetricsCollector(this.metricsCollector, flowDef.getId());
+            }
             log.info("[BridgeConnectionFactory] CrossEngine Subscriber 생성: topic={}", topic);
-            return new MqttBridgeConnection(connId, topic, pool, this.serializer, this.bufferCapacity,
-                    MqttBridgeConnection.Mode.SUBSCRIBE_ONLY);
+            return conn;
         } catch (Exception e) {
             throw new RuntimeException("CrossEngine Subscriber 생성 실패: " + e.getMessage(), e);
         }
@@ -144,7 +155,7 @@ public class BridgeConnectionFactory {
     // 플로우 제거 시 풀도 정리
     public void removePool(String flowId) {
         MqttClientPool pool = this.poolCache.remove(flowId);
-        if(Objects.nonNull(pool)) {
+        if (Objects.nonNull(pool)) {
             pool.shutdown();
             log.info("[BridgeConnectionFactory] 플로우 '{}' 풀 정리 완료", flowId);
         }

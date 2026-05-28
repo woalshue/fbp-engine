@@ -44,7 +44,7 @@ public class Main {
         FlowEngine engine = new FlowEngine(collector);
 
         MessageSerializer serializer = new JsonMessageSerializer();
-        BridgeConnectionFactory connectionFactory = new BridgeConnectionFactory(serializer, 100);
+        BridgeConnectionFactory connectionFactory = new BridgeConnectionFactory(serializer, 100, collector);
 
         FlowManager flowManager = new FlowManager(engine, registry, connectionFactory, collector, engineId);
 

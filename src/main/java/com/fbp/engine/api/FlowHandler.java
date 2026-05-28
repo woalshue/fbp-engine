@@ -92,6 +92,8 @@ public class FlowHandler implements HttpHandler {
                 this.handleListWires(exchange, this.extractFlowId(path));
             } else if ("POST".equals(method) && path.matches("/flows/[^/]+/start")) {
                 this.handleStart(exchange, this.extractFlowId(path));
+            } else if ("GET".equals(method) && path.matches("/flows/[^/]+/cross-engine-stats")) {
+                this.handleCrossEngineStats(exchange, this.extractFlowId(path));
             } else {
                 ApiResponse.sendError(exchange, 405, "Method Not Allowed");
             }
@@ -471,6 +473,25 @@ public class FlowHandler implements HttpHandler {
                     .toList();
 
             ApiResponse.send(exchange, 200, wires);
+        } catch (Exception e) {
+            ApiResponse.sendError(exchange, 404, e.getMessage());
+        }
+    }
+
+    // GET /flows/{id}/cross-engine-stats - cross-engine 처리량 및 지연 통계
+    private void handleCrossEngineStats(HttpExchange exchange, String flowId) throws IOException {
+        try {
+            List<Map<String, Object>> result = this.metricsCollector.getCrossEngineSnapshots(flowId).stream()
+                    .map(snap -> Map.<String, Object>of(
+                            "wireId", snap.wireId(),
+                            "published", snap.published(),
+                            "received", snap.received(),
+                            "rttAvgMs", snap.rttAvgMs(),
+                            "rttP99Ms", snap.rttP99Ms(),
+                            "throughputMsgPerSec", snap.throughputMsgPerSec()
+                    ))
+                    .toList();
+            ApiResponse.send(exchange, 200, result);
         } catch (Exception e) {
             ApiResponse.sendError(exchange, 404, e.getMessage());
         }

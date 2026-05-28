@@ -457,7 +457,32 @@ public class FlowCommand {
             }
         }
 
-        System.out.println();
+        // cross-engine 통계 (분산 플로우일 때만)
+        if (isDistributed) {
+            try {
+                String ceStatsJson = this.context.getRestApiClient().get("/flows/" + flowId + "/cross-engine-stats");
+                JsonNode ceStats = this.objectMapper.readTree(ceStatsJson);
+                if (ceStats.isArray() && ceStats.size() > 0) {
+                    double totalThroughput = 0;
+                    double totalRttAvg = 0;
+                    long maxRttP99 = 0;
+                    int count = 0;
+                    for (JsonNode stat : ceStats) {
+                        totalThroughput += stat.path("throughputMsgPerSec").asDouble();
+                        totalRttAvg += stat.path("rttAvgMs").asDouble();
+                        maxRttP99 = Math.max(maxRttP99, stat.path("rttP99Ms").asLong());
+                        count++;
+                    }
+                    System.out.printf("  Throughput: %,.0f msg/s end-to-end%n", totalThroughput);
+                    System.out.printf("  Cross-engine latency (avg/p99): %.1fms / %dms%n",
+                            count > 0 ? totalRttAvg / count : 0.0, maxRttP99);
+                    System.out.println();
+                }
+            } catch (Exception ignored) {
+                // stats 조회 실패 시 생략
+            }
+        }
+
         System.out.println("  Peer Engines:");
         boolean allOnline = true;
         for (JsonNode eng : engines) {

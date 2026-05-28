@@ -538,6 +538,13 @@ public class MetricsCollector {
                 k -> new CrossEngineAggregator(wireId));
     }
 
+    public List<CrossEngineAggregator.Snapshot> getCrossEngineSnapshots(String flowId) {
+        return this.crossEngineAggregators.entrySet().stream()
+                .filter(e -> e.getKey().startsWith(flowId + ":"))
+                .map(e -> e.getValue().snapshot())
+                .toList();
+    }
+
     public String getEngineId() {
         return this.engineId;
     }
