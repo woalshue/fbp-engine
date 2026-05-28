@@ -172,6 +172,7 @@ public class FlowHandler implements HttpHandler {
             // 성공: 201 {"id": "flow1", "status": "RUNNING"}
             // 실패: 400 {"message": "이미 배포된 플로우 id: flow1"}
         } catch (Exception e) {
+            log.error("[FlowHandler] 배포 실패: {}", e.getMessage(), e);
             ApiResponse.sendError(exchange, 400, e.getMessage());
         }
     }

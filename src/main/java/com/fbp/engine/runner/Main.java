@@ -4,10 +4,14 @@ import com.fbp.engine.api.HttpApiServer;
 import com.fbp.engine.core.FlowEngine;
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
+import com.fbp.engine.engine.InfluxDbChangeHistoryStore;
 import com.fbp.engine.metrics.collector.InfluxDbConfig;
 import com.fbp.engine.metrics.collector.InfluxDbInitializer;
 import com.fbp.engine.metrics.collector.MetricsCollector;
+import com.fbp.engine.plugin.PluginManager;
 import com.fbp.engine.registry.NodeRegistry;
+
+import java.nio.file.Path;
 
 public class Main {
 
@@ -27,11 +31,20 @@ public class Main {
 
         // 컴포넌트 초기화
         NodeRegistry registry = new NodeRegistry();
+
+        // PluginManager로 자동 등록
+        Path pluginDir = Path.of("plugins");
+        PluginManager pluginManager = new PluginManager(registry, pluginDir);
+        pluginManager.loadPlugins();
+
         MetricsCollector collector = new MetricsCollector(influxConfig);
         FlowEngine engine = new FlowEngine(collector);
         FlowManager flowManager = new FlowManager(engine, registry, null, collector);
+
+        InfluxDbChangeHistoryStore historyStore = new InfluxDbChangeHistoryStore(influxConfig);
+
         FlowPatchManager patchManager = new FlowPatchManager(flowManager, engine, registry,
-                null, null, collector);
+                null, historyStore, collector);
 
         // HTTP API 서버 시작
         HttpApiServer server = new HttpApiServer(port, flowManager, collector,

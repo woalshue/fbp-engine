@@ -85,7 +85,15 @@ public class SystemCommand {
 
     // influx status - InfluxDB 연결 상태
     private void influxStatus(boolean jsonOutput) throws Exception {
-        boolean connected = this.context.getInfluxQueryClient().isConnected();
+        boolean connected = false;
+        String lastError = "-";
+
+        try {
+            connected = this.context.getInfluxQueryClient().isConnected();
+        } catch (Exception e) {
+            lastError = e.getMessage();
+        }
+
         String response = this.context.getRestApiClient().get("/influx/status");
 
         if (jsonOutput) {
@@ -101,6 +109,6 @@ public class SystemCommand {
         System.out.println("  Last Flush:    " + influx.path("lastFlushMs").asText("-") + "ms ago"
                 + " (" + influx.path("lastFlushPoints").asText("0") + " points written)");
         System.out.println("  Total Written: " + influx.path("totalWritten").asText("0") + " points");
-        System.out.println("  Last Error:    " + influx.path("lastError").asText("-"));
+        System.out.println("  Last Error:    " + lastError);
     }
 }

@@ -1,5 +1,7 @@
 package com.fbp.engine.parser;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 
 import java.util.Map;
@@ -13,7 +15,11 @@ public class NodeDefinition {
     private final String type;
     private final Map<String, Object> config;
 
-    public NodeDefinition(String id, String type, Map<String, Object> config) {
+    @JsonCreator
+    public NodeDefinition(
+            @JsonProperty("id") String id,
+            @JsonProperty("type") String type,
+            @JsonProperty("config") Map<String, Object> config) {
         this.id = id;
         this.type = type;
         this.config = Objects.isNull(config) ? Map.of() : Map.copyOf(config);

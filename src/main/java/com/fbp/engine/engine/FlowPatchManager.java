@@ -83,7 +83,11 @@ public class FlowPatchManager {
 
         Node node;
         try {
-            node = this.registry.create(nodeDef.getType(), nodeDef.getConfig());
+            // config에 id 추가
+            Map<String, Object> config = new HashMap<>(nodeDef.getConfig());
+            config.put("id", nodeDef.getId());
+
+            node = this.registry.create(nodeDef.getType(), config);
         } catch (NodeRegistryException e) {
             throw new FlowParserException("노드 생성 실패: " + nodeDef.getType(), e);
         }
@@ -104,7 +108,7 @@ public class FlowPatchManager {
                 "노드 추가: " + nodeDef.getId(), author, currentFlowDef
         ));
 
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     FlowChangeRecord.ADD_NODE,
@@ -193,7 +197,7 @@ public class FlowPatchManager {
                 "노드 제거: " + nodeId, author, currentFlowDef
         ));
 
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     FlowChangeRecord.REMOVE_NODE,
@@ -266,7 +270,7 @@ public class FlowPatchManager {
                 author, currentFlowDef
         ));
 
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     FlowChangeRecord.ADD_WIRE,
@@ -341,7 +345,7 @@ public class FlowPatchManager {
                 "연결 제거: " + wireId, author, currentFlowDef
         ));
 
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     FlowChangeRecord.REMOVE_WIRE,
@@ -414,7 +418,7 @@ public class FlowPatchManager {
                 "설정 변경: " + nodeId, author, currentFlowDef
         ));
 
-        if(Objects.nonNull(this.metricsCollector)) {
+        if (Objects.nonNull(this.metricsCollector)) {
             this.metricsCollector.recordFlowEvent(
                     flowId,
                     FlowChangeRecord.UPDATE_CONFIG,
@@ -477,6 +481,10 @@ public class FlowPatchManager {
 
         try {
             FlowDefinition currentFlowDef = this.flowManager.getDefinition(flowId);
+
+            log.info("[DEBUG] currentFlowDef nodes: {}", currentFlowDef.getNodes().size());
+            log.info("[DEBUG] newFlowDef nodes: {}", newFlowDef.getNodes().size());
+
             String revision = this.nextRevision(flowId);
 
             // diff 계산
@@ -497,7 +505,7 @@ public class FlowPatchManager {
                     FlowDefinition partialFlowDef = this.flowManager.getDefinition(flowId);
                     FlowPatch rollbackPatch = FlowPatch.diff(partialFlowDef, currentFlowDef);
 
-                    if(!rollbackPatch.isEmpty()) {
+                    if (!rollbackPatch.isEmpty()) {
                         this.applyPatch(flowId, rollbackPatch, author);
                     }
 
@@ -519,7 +527,7 @@ public class FlowPatchManager {
                     author, currentFlowDef
             ));
 
-            if(Objects.nonNull(this.metricsCollector)) {
+            if (Objects.nonNull(this.metricsCollector)) {
                 this.metricsCollector.recordFlowEvent(
                         flowId,
                         FlowChangeRecord.PATCH,
@@ -559,7 +567,7 @@ public class FlowPatchManager {
             // diff 계산 후 변경 부분만 적용
             FlowPatch patch = FlowPatch.diff(currentFlowDef, snapshotDef);
 
-            if(patch.isEmpty()) {
+            if (patch.isEmpty()) {
                 log.info("[FlowPatchManager] 롤백할 변경 사항 없음: flowId = {}, revision = {}", flowId, revision);
                 return;
             }
@@ -573,7 +581,7 @@ public class FlowPatchManager {
                     FlowDefinition partialFlowDef = this.flowManager.getDefinition(flowId);
                     FlowPatch recoveryPatch = FlowPatch.diff(partialFlowDef, currentFlowDef);
 
-                    if(!recoveryPatch.isEmpty()) {
+                    if (!recoveryPatch.isEmpty()) {
                         this.applyPatch(flowId, recoveryPatch, author);
                     }
                 } catch (Exception recoveryEx) {
@@ -589,7 +597,7 @@ public class FlowPatchManager {
                     "롤백: revision = " + revision + "으로 복원", author, currentFlowDef
             ));
 
-            if(Objects.nonNull(this.metricsCollector)) {
+            if (Objects.nonNull(this.metricsCollector)) {
                 this.metricsCollector.recordFlowEvent(
                         flowId,
                         FlowChangeRecord.ROLLBACK,
@@ -607,7 +615,6 @@ public class FlowPatchManager {
 
     private void applyPatch(String flowId, FlowPatch patch, String author) {
 
-        // 순차 실행 (요구사항 순서대로)
         // 연결 제거 (노드 제거 전에 먼저)
         for (String wireId : patch.getWiresToRemove()) {
             this.removeWireInternal(flowId, wireId, author);
@@ -616,6 +623,11 @@ public class FlowPatchManager {
         // 노드 제거
         for (String nodeId : patch.getNodesToRemove()) {
             this.removeNodeInternal(flowId, nodeId, author);
+        }
+
+        // 설정 변경 ← 노드 추가 전으로 이동 (포트가 먼저 생성돼야 함)
+        for (Map.Entry<String, Map<String, Object>> entry : patch.getConfigsToUpdate().entrySet()) {
+            this.updateConfigInternal(flowId, entry.getKey(), entry.getValue(), author);
         }
 
         // 노드 추가
@@ -629,11 +641,6 @@ public class FlowPatchManager {
                     connDef.getSourceNodeId() + ":" + connDef.getSourcePort(),
                     connDef.getTargetNodeId() + ":" + connDef.getTargetPort(),
                     author);
-        }
-
-        // 설정 변경
-        for (Map.Entry<String, Map<String, Object>> entry : patch.getConfigsToUpdate().entrySet()) {
-            this.updateConfigInternal(flowId, entry.getKey(), entry.getValue(), author);
         }
     }
 }

@@ -1,0 +1,143 @@
+{
+  "id": "smart-building",
+  "name": "스마트 빌딩 환경 모니터링",
+  "transport": {
+    "type": "mqtt",
+    "broker": "tcp://localhost:1883",
+    "qos": 1
+  },
+  "nodes": [
+    {
+      "id": "mqtt-sub",
+      "type": "MqttSubscriberNode",
+      "config": {
+        "brokerUrl": "tcp://localhost:1883",
+        "topic": "building/sensors/#",
+        "clientId": "fbp-subscriber-01"
+      }
+    },
+    {
+      "id": "dynamic-router",
+      "type": "DynamicRouterNode",
+      "config": {
+        "rules": [
+          {
+            "field": "type",
+            "value": "temperature",
+            "port": "temp"
+          },
+          {
+            "field": "type",
+            "value": "humidity",
+            "port": "humidity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "temp-rule",
+      "type": "ThresholdFilterNode",
+      "config": {
+        "field": "value",
+        "threshold": 30.0
+      }
+    },
+    {
+      "id": "humidity-rule",
+      "type": "ThresholdFilterNode",
+      "config": {
+        "field": "value",
+        "threshold": 80.0
+      }
+    },
+    {
+      "id": "modbus-writer",
+      "type": "ModbusWriterNode",
+      "config": {
+        "host": "localhost",
+        "port": 1502,
+        "slaveId": 1,
+        "registerAddress": 100,
+        "valueField": "value",
+        "scale": 10.0
+      }
+    },
+    {
+      "id": "mqtt-pub",
+      "type": "MqttPublisherNode",
+      "config": {
+        "brokerUrl": "tcp://localhost:1883",
+        "topic": "building/alerts",
+        "clientId": "fbp-publisher-01"
+      }
+    },
+    {
+      "id": "alert",
+      "type": "AlertNode",
+      "config": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "mqtt-sub:out",
+      "to": "dynamic-router:in"
+    },
+    {
+      "from": "dynamic-router:temp",
+      "to": "temp-rule:in"
+    },
+    {
+      "from": "dynamic-router:humidity",
+      "to": "humidity-rule:in"
+    },
+    {
+      "from": "temp-rule:alert",
+      "to": "modbus-writer:in"
+    },
+    {
+      "from": "humidity-rule:alert",
+      "to": "mqtt-pub:in"
+    },
+    {
+      "from": "humidity-rule:alert",
+      "to": "alert:in"
+    }
+  ],
+  "metrics": {
+    "domain": [
+      {
+        "name": "temperature",
+        "source": {
+          "node": "temp-rule",
+          "port": "alert"
+        },
+        "field": "value",
+        "tags": {
+          "location": "field:location",
+          "unit": "celsius"
+        },
+        "windows": [
+          "1m",
+          "1h",
+          "1d"
+        ]
+      },
+      {
+        "name": "humidity",
+        "source": {
+          "node": "humidity-rule",
+          "port": "alert"
+        },
+        "field": "value",
+        "tags": {
+          "location": "field:location"
+        },
+        "windows": [
+          "1m",
+          "1h",
+          "1d"
+        ]
+      }
+    ]
+  }
+}

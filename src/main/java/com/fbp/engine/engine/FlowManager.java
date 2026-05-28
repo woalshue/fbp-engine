@@ -265,7 +265,11 @@ public class FlowManager {
         for (NodeDefinition nodeDef : definition.getNodes()) {
 
             try {
-                Node node = this.registry.create(nodeDef.getType(), nodeDef.getConfig());
+                // config에 nodeId 추가
+                Map<String, Object> config = new HashMap<>(nodeDef.getConfig());
+                config.put("id", nodeDef.getId());
+
+                Node node = this.registry.create(nodeDef.getType(), config);
                 flow.addNode((AbstractNode) node);
             } catch (NodeRegistryException e) {
                 throw new FlowParserException("노드 생성 실패: " + nodeDef.getType(), e);

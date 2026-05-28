@@ -1,0 +1,33 @@
+{
+  "id": "health-check",
+  "name": "헬스체크 플로우",
+  "nodes": [
+    {
+      "id": "timer",
+      "type": "TimerNode",
+      "config": {
+        "intervalMs": 5000
+      }
+    },
+    {
+      "id": "health-checker",
+      "type": "HealthCheckerNode",
+      "config": {}
+    },
+    {
+      "id": "logger",
+      "type": "LogNode",
+      "config": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "timer:out",
+      "to": "health-checker:in"
+    },
+    {
+      "from": "health-checker:out",
+      "to": "logger:in"
+    }
+  ]
+}

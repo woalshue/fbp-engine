@@ -13,11 +13,15 @@ import java.util.*;
 @Slf4j
 public class InfluxQueryClient {
 
-    private final InfluxDBClient client;
-    private final QueryApi queryApi;
+    private InfluxDBClient client;
+    private QueryApi queryApi;
     private final String orgName;
+    private final String url;
+    private final String token;
 
     public InfluxQueryClient(String url, String token, String org) {
+        this.url = url;
+        this.token = token;
         this.orgName = org;
         this.client = InfluxDBClientFactory.create(url, token.toCharArray(), org);
         this.queryApi = this.client.getQueryApi();
@@ -72,10 +76,24 @@ public class InfluxQueryClient {
     // InfluxDB 연결 상태 확인
     public boolean isConnected() {
         try {
-            this.client.ping();
+            this.queryApi.query("buckets() |> limit(n: 1)", this.orgName);
             return true;
         } catch (Exception e) {
-            return false;
+            // 실패 시 클라이언트 전체 재생성
+            try {
+                this.client.close();
+            } catch (Exception ignored) {
+            }
+
+            try {
+                this.client = InfluxDBClientFactory.create(
+                        this.url, this.token.toCharArray(), this.orgName);
+                this.queryApi = this.client.getQueryApi();
+                this.queryApi.query("buckets() |> limit(n: 1)", this.orgName);
+                return true;
+            } catch (Exception e2) {
+                return false;
+            }
         }
     }
 
