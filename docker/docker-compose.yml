@@ -58,6 +58,62 @@ services:
     networks:
       - fbp-network
 
+#  # ─────────────────────────────────────────────
+#  # FBP Engine A (8081): collector/subscriber 담당
+#  # ─────────────────────────────────────────────
+#  fbp-engine-a:
+#    image: eclipse-temurin:21-jre
+#    container_name: fbp-engine-a
+#    ports:
+#      - "8081:8081"
+#    environment:
+#      FBP_PORT: "8081"
+#      FBP_ENGINE_ID: "engine-a"
+#      FBP_SYSTEM_BROKER: "tcp://mqtt-system-broker:1883"
+#      INFLUX_URL: "http://influxdb:8086"
+#      INFLUX_TOKEN: "fbp-admin-token-please-change"
+#      INFLUX_ORG: "fbp"
+#      INFLUX_BUCKET: "fbp-metrics"
+#    volumes:
+#      - ../target/fbp-engine.jar:/app/fbp-engine.jar
+#      - ../config:/app/config
+#      - ../plugins:/app/plugins
+#    working_dir: /app
+#    command: ["java", "-jar", "fbp-engine.jar"]
+#    depends_on:
+#      - mqtt-system-broker
+#      - influxdb
+#    networks:
+#      - fbp-network
+#
+#  # ─────────────────────────────────────────────
+#  # FBP Engine B (8082): classifier/storage 담당
+#  # ─────────────────────────────────────────────
+#  fbp-engine-b:
+#    image: eclipse-temurin:21-jre
+#    container_name: fbp-engine-b
+#    ports:
+#      - "8082:8082"
+#    environment:
+#      FBP_PORT: "8082"
+#      FBP_ENGINE_ID: "engine-b"
+#      FBP_SYSTEM_BROKER: "tcp://mqtt-system-broker:1883"
+#      INFLUX_URL: "http://influxdb:8086"
+#      INFLUX_TOKEN: "fbp-admin-token-please-change"
+#      INFLUX_ORG: "fbp"
+#      INFLUX_BUCKET: "fbp-metrics"
+#    volumes:
+#      - ../target/fbp-engine.jar:/app/fbp-engine.jar
+#      - ../config:/app/config
+#      - ../plugins:/app/plugins
+#    working_dir: /app
+#    command: ["java", "-jar", "fbp-engine.jar"]
+#    depends_on:
+#      - mqtt-system-broker
+#      - influxdb
+#    networks:
+#      - fbp-network
+
 volumes:
   mqtt-data-data:
   mqtt-data-log:

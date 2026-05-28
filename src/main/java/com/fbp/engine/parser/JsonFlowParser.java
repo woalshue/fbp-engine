@@ -94,7 +94,8 @@ public class JsonFlowParser implements FlowParser {
                 config = this.objectMapper.convertValue(nodeJson.get("config"), Map.class); // 제이슨을 맵으로 변환
             }
 
-            nodes.add(new NodeDefinition(nodeId, nodeType, config));
+            String nodeEngine = nodeJson.has("engine") ? nodeJson.get("engine").asText() : null;
+            nodes.add(new NodeDefinition(nodeId, nodeType, config, nodeEngine));
         }
 
         // 연결 파싱

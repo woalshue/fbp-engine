@@ -1,0 +1,46 @@
+{
+  "id": "distributed-flow",
+  "name": "분산 플로우 (Engine A + Engine B)",
+  "transport": {
+    "type": "mqtt",
+    "broker": "tcp://localhost:1883",
+    "qos": 1
+  },
+  "nodes": [
+    {
+      "id": "mqtt-sub",
+      "type": "MqttSubscriberNode",
+      "engine": "engine-a",
+      "config": {
+        "brokerUrl": "tcp://localhost:1883",
+        "topic": "building/sensors/#",
+        "clientId": "fbp-dist-sub-01"
+      }
+    },
+    {
+      "id": "temp-rule",
+      "type": "ThresholdFilterNode",
+      "engine": "engine-b",
+      "config": {
+        "field": "value",
+        "threshold": 30.0
+      }
+    },
+    {
+      "id": "logger",
+      "type": "LogNode",
+      "engine": "engine-b",
+      "config": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "mqtt-sub:out",
+      "to": "temp-rule:in"
+    },
+    {
+      "from": "temp-rule:alert",
+      "to": "logger:in"
+    }
+  ]
+}

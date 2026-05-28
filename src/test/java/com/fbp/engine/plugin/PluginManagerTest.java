@@ -119,17 +119,13 @@ class PluginManagerTest {
     @Test
     @DisplayName("플러그인 수 확인 - 복수 JAR 로드 시 전체 등록된 노드 타입 수가 예상과 일치")
     void pluginQuantityTest() {
-
         Path pluginDir = Path.of("src/test/resources/plugins");
 
         PluginManager manager = new PluginManager(this.registry, pluginDir, false);
         manager.loadPlugins();
 
-        // test-plugin.jar 에서 TestPrintNode 1개 등록
-        // DefaultNodeProvider 14개 + TestPrintNode 1개 = 15개
-        // scanClassPath=false 이지만 JAR 내부 ServiceLoader로 DefaultNodeProvider도 로드됨
-        // 따라서 test-plugin.jar의 1개만 기대하는 대신 전체 등록 수 확인
-        assertTrue(this.registry.getRegisteredTypes().size() >= 1);
+        // test-plugin.jar에서 TestPrintNode 1개 등록 확인
+        assertTrue(this.registry.getRegisteredTypes().contains("TestPrintNode"));
     }
 
 //    void pluginQuantityTest() {

@@ -17,6 +17,7 @@ public class RouterHandler implements HttpHandler {
     private final NodeHandler  nodeHandler;
     private final WireHandler  wireHandler;
     private final StatsHandler statsHandler;
+    private final EngineHandler engineHandler;
 
     @Override
     public void handle(HttpExchange exchange) throws IOException {
@@ -38,6 +39,9 @@ public class RouterHandler implements HttpHandler {
 
         } else if ("/stats".equals(path) || path.startsWith("/broker") || path.startsWith("/influx")) {
             this.statsHandler.handle(exchange);
+
+        } else if (path.startsWith("/engines")) {
+            this.engineHandler.handle(exchange);
 
         } else if (path.startsWith("/flows")) {
             this.flowHandler.handle(exchange);

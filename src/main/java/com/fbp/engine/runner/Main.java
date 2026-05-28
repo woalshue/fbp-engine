@@ -2,9 +2,9 @@ package com.fbp.engine.runner;
 
 import com.fbp.engine.api.HttpApiServer;
 import com.fbp.engine.core.FlowEngine;
-import com.fbp.engine.engine.FlowManager;
-import com.fbp.engine.engine.FlowPatchManager;
-import com.fbp.engine.engine.InfluxDbChangeHistoryStore;
+import com.fbp.engine.core.JsonMessageSerializer;
+import com.fbp.engine.core.MessageSerializer;
+import com.fbp.engine.engine.*;
 import com.fbp.engine.metrics.collector.InfluxDbConfig;
 import com.fbp.engine.metrics.collector.InfluxDbInitializer;
 import com.fbp.engine.metrics.collector.MetricsCollector;
@@ -12,6 +12,7 @@ import com.fbp.engine.plugin.PluginManager;
 import com.fbp.engine.registry.NodeRegistry;
 
 import java.nio.file.Path;
+import java.util.Objects;
 
 public class Main {
 
@@ -19,6 +20,8 @@ public class Main {
 
         // 설정
         int port = Integer.parseInt(System.getenv().getOrDefault("FBP_PORT", "8080"));
+        String engineId = System.getenv("FBP_ENGINE_ID"); // null이면 단일 엔진 모드
+        String systemBroker = System.getenv("FBP_SYSTEM_BROKER"); // 분산 모드에서 사용
         InfluxDbConfig influxConfig = InfluxDbConfig.fromEnv();
 
         InfluxDbInitializer initializer = new InfluxDbInitializer(influxConfig);
@@ -37,24 +40,40 @@ public class Main {
         PluginManager pluginManager = new PluginManager(registry, pluginDir);
         pluginManager.loadPlugins();
 
-        MetricsCollector collector = new MetricsCollector(influxConfig);
+        MetricsCollector collector = new MetricsCollector(influxConfig, engineId);
         FlowEngine engine = new FlowEngine(collector);
-        FlowManager flowManager = new FlowManager(engine, registry, null, collector);
+
+        MessageSerializer serializer = new JsonMessageSerializer();
+        BridgeConnectionFactory connectionFactory = new BridgeConnectionFactory(serializer, 100);
+
+        FlowManager flowManager = new FlowManager(engine, registry, connectionFactory, collector, engineId);
 
         InfluxDbChangeHistoryStore historyStore = new InfluxDbChangeHistoryStore(influxConfig);
 
         FlowPatchManager patchManager = new FlowPatchManager(flowManager, engine, registry,
                 null, historyStore, collector);
 
+        // 분산 모드: EngineDiscoveryService 시작
+        EngineDiscoveryService discoveryService = null;
+        if (Objects.nonNull(engineId) && Objects.nonNull(systemBroker)) {
+            discoveryService = new EngineDiscoveryService(engineId, port, systemBroker);
+            discoveryService.start();
+            System.out.println("엔진 발견 서비스 시작 - engineId=" + engineId + ", broker=" + systemBroker);
+        }
+
         // HTTP API 서버 시작
         HttpApiServer server = new HttpApiServer(port, flowManager, collector,
-                patchManager, influxConfig);
+                patchManager, influxConfig, discoveryService);
         server.start();
 
-        System.out.println("FBP IoT Engine 시작 - port = " + port);
+        System.out.println("FBP IoT Engine 시작 - port=" + port
+                + (engineId != null ? ", engineId=" + engineId : ""));
 
-        // 종료 훅
+        final EngineDiscoveryService finalDiscovery = discoveryService;
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (Objects.nonNull(finalDiscovery)) {
+                finalDiscovery.stop();
+            }
             server.stop();
             collector.stop();
             System.out.println("FBP IoT Engine 종료");

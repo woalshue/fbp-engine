@@ -71,6 +71,36 @@ public class Flow {
         this.nodes.put(nodeId, newNode);
     }
 
+    // cross-engine publisher 측 연결 - 소스 노드의 출력 포트에만 연결 (타겟은 다른 엔진)
+    public Flow connectOutput(String sourceNodeId, String sourcePort, Connection connection) {
+        AbstractNode sourceNode = this.nodes.get(sourceNodeId);
+        if (Objects.isNull(sourceNode)) {
+            throw new IllegalArgumentException("소스 노드를 찾을 수 없습니다: " + sourceNodeId);
+        }
+        OutputPort out = sourceNode.getOutputPort(sourcePort);
+        if (Objects.isNull(out)) {
+            throw new IllegalArgumentException(sourceNodeId + " 출력 포트 없음: " + sourcePort);
+        }
+        out.connect(connection);
+        this.connections.add(connection);
+        return this;
+    }
+
+    // cross-engine subscriber 측 연결 - 타겟 노드의 입력 포트에만 연결 (소스는 다른 엔진)
+    public Flow connectInput(Connection connection, String targetNodeId, String targetPort) {
+        AbstractNode targetNode = this.nodes.get(targetNodeId);
+        if (Objects.isNull(targetNode)) {
+            throw new IllegalArgumentException("대상 노드를 찾을 수 없습니다: " + targetNodeId);
+        }
+        InputPort in = targetNode.getInputPort(targetPort);
+        if (Objects.isNull(in)) {
+            throw new IllegalArgumentException(targetNodeId + " 입력 포트 없음: " + targetPort);
+        }
+        connection.setTarget(in);
+        this.connections.add(connection);
+        return this;
+    }
+
     // 기존 4개 파라미터 버전 - LocalConnection 자동 생성
     public Flow connect(String sourceNodeId, String sourcePort,
                         String targetNodeId, String targetPort) {

@@ -415,16 +415,17 @@ public class FlowHandler implements HttpHandler {
 
             List<Map<String, Object>> nodes = flow.getNodes().stream()
                     .map(node -> {
-                        // NodeDefinition에서 type 가져오기
-                        String nodeType = def.getNodes().stream()
+                        var nodeDef = def.getNodes().stream()
                                 .filter(n -> n.getId().equals(node.getId()))
-                                .findFirst()
-                                .map(n -> n.getType())
-                                .orElse("unknown");
+                                .findFirst();
+
+                        String nodeType = nodeDef.map(n -> n.getType()).orElse("unknown");
+                        String nodeEngine = nodeDef.map(n -> n.getEngine()).filter(e -> e != null).orElse("");
 
                         return Map.<String, Object>of(
                                 "id", node.getId(),
                                 "type", nodeType,
+                                "engine", nodeEngine,
                                 "status", "RUNNING"
                         );
                     })

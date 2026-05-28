@@ -22,6 +22,7 @@ public class FbpCli {
     private final MonitorCommand monitorCommand;
     private final SensorCommand sensorCommand;
     private final SystemCommand systemCommand;
+    private final EngineCommand engineCommand;
 
     public FbpCli(CliContext context) {
         this.context = context;
@@ -31,6 +32,12 @@ public class FbpCli {
         this.monitorCommand = new MonitorCommand(context);
         this.sensorCommand = new SensorCommand(context);
         this.systemCommand = new SystemCommand(context);
+        this.engineCommand = new EngineCommand(context);
+    }
+
+    private String prompt() {
+        String eid = this.context.getEngineId();
+        return eid != null ? "fbp(" + eid + ")> " : "fbp> ";
     }
 
     public void start() throws Exception {
@@ -53,7 +60,7 @@ public class FbpCli {
         // 메인 루프
         while (true) {
             try {
-                String line = reader.readLine("fbp> ").trim();
+                String line = reader.readLine(this.prompt()).trim();
                 if (line.isBlank()) continue;
 
                 this.dispatch(line);
@@ -88,6 +95,7 @@ public class FbpCli {
             case "stats" -> this.systemCommand.execute(args, jsonOutput);
             case "broker" -> this.systemCommand.execute(args, jsonOutput);
             case "influx" -> this.systemCommand.execute(args, jsonOutput);
+            case "engine" -> this.engineCommand.execute(args, jsonOutput);
             case "help" -> this.printHelp(args);
             case "exit", "quit" -> {
                 this.exit();
@@ -122,11 +130,12 @@ public class FbpCli {
 
     private void printGeneralHelp() {
         System.out.println("사용 가능한 명령어:");
-        System.out.println("  flow    <command>  - 플로우 관리");
+        System.out.println("  flow    <command>  - 플로우 관리 (topology 포함)");
         System.out.println("  node    <command>  - 노드 조회");
         System.out.println("  wire    <command>  - 연결 조회");
         System.out.println("  monitor <command>  - 실시간 모니터링");
         System.out.println("  sensor  <command>  - 도메인 통계");
+        System.out.println("  engine  list       - 분산 엔진 목록 (Part H)");
         System.out.println("  stats              - 엔진 전체 통계");
         System.out.println("  broker  status     - 브로커 연결 상태");
         System.out.println("  influx  status     - InfluxDB 연결 상태");

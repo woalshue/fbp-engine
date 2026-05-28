@@ -17,12 +17,19 @@ import java.util.concurrent.LinkedBlockingQueue;
 @Slf4j
 public class MqttBridgeConnection implements Connection {
 
+    public enum Mode {
+        BOTH,           // 기존 동작 - 발행 + 구독 (단일 엔진 내 MQTT 브릿지)
+        PUBLISH_ONLY,   // 엔진 경계 발행 측 (cross-engine publisher)
+        SUBSCRIBE_ONLY  // 엔진 경계 구독 측 (cross-engine subscriber)
+    }
+
     @Getter
     private final String id;
     private final String topic;
     private final MqttClientPool pool;
     private final MessageSerializer serializer;
     private final BlockingQueue<Message> internalQueue;
+    private final Mode mode;
 
     @Getter
     @Setter
@@ -32,14 +39,20 @@ public class MqttBridgeConnection implements Connection {
     private String flowId;
 
     public MqttBridgeConnection(String id, String topic, MqttClientPool pool, MessageSerializer serializer, int bufferCapacity) throws Exception {
+        this(id, topic, pool, serializer, bufferCapacity, Mode.BOTH);
+    }
+
+    public MqttBridgeConnection(String id, String topic, MqttClientPool pool, MessageSerializer serializer, int bufferCapacity, Mode mode) throws Exception {
         this.id = id;
         this.topic = topic;
         this.pool = pool;
         this.serializer = serializer;
         this.internalQueue = new LinkedBlockingQueue<>(bufferCapacity);
+        this.mode = mode;
 
-        // sub 클라이언트 대여 후 구독 설정
-        this.subscribe("구독");
+        if (mode != Mode.PUBLISH_ONLY) {
+            this.subscribe("구독");
+        }
     }
 
     public void setMetricsCollector(MetricsCollector metricsCollector, String flowId) {
@@ -53,10 +66,20 @@ public class MqttBridgeConnection implements Connection {
             throw new IllegalArgumentException("message가 null입니다.");
         }
 
+        if (this.mode == Mode.SUBSCRIBE_ONLY) {
+            return; // 구독 전용 연결 - 발행 불필요
+        }
+
         MqttClient pubClient = null;
         try {
             pubClient = this.pool.borrowPublisher();
-            byte[] payload = this.serializer.serialize(message);
+
+            // cross-engine publisher: 수신 측 RTT 계산을 위해 발행 시각 stamp
+            Message outMessage = (this.mode == Mode.PUBLISH_ONLY)
+                    ? message.withEntry("_fbp_publish_ts", System.currentTimeMillis())
+                    : message;
+
+            byte[] payload = this.serializer.serialize(outMessage);
 
             MqttMessage mqttMessage = new MqttMessage(payload);
             mqttMessage.setQos(this.pool.getQos());
@@ -65,8 +88,11 @@ public class MqttBridgeConnection implements Connection {
 
             // 메트릭 수집
             if(Objects.nonNull(this.metricsCollector)) {
-                long bytes = message.toString().getBytes().length;
+                long bytes = outMessage.toString().getBytes().length;
                 this.metricsCollector.recordWireDeliver(this.flowId, this.id, bytes);
+                if (this.mode == Mode.PUBLISH_ONLY) {
+                    this.metricsCollector.recordCrossEnginePublish(this.flowId, this.id);
+                }
             }
 
             log.debug("[MqttBridgeConnection] 메시지 발행: topic = {}", this.topic);
@@ -143,6 +169,16 @@ public class MqttBridgeConnection implements Connection {
                             (t, mqttMessage) -> {
                                 try {
                                     Message message = this.serializer.deserialize(mqttMessage.getPayload());
+
+                                    // cross-engine subscriber: RTT 계산
+                                    if (this.mode == Mode.SUBSCRIBE_ONLY
+                                            && message.hasKey("_fbp_publish_ts")
+                                            && Objects.nonNull(this.metricsCollector)) {
+                                        long publishTs = ((Number) message.get("_fbp_publish_ts")).longValue();
+                                        long latencyMs = System.currentTimeMillis() - publishTs;
+                                        this.metricsCollector.recordCrossEngineReceive(this.flowId, this.id, latencyMs);
+                                    }
+
                                     this.internalQueue.offer(message);
                                     log.debug("[MqttBridgeConnection] 메시지 수신: topic = {}", t);
                                 } catch (Exception e) {

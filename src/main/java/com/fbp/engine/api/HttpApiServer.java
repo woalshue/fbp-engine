@@ -1,5 +1,6 @@
 package com.fbp.engine.api;
 
+import com.fbp.engine.engine.EngineDiscoveryService;
 import com.fbp.engine.engine.FlowManager;
 import com.fbp.engine.engine.FlowPatchManager;
 
@@ -23,14 +24,24 @@ public class HttpApiServer {
     private final MetricsCollector collector;
     private final FlowPatchManager patchManager;
     private final InfluxDbConfig influxDbConfig;
+    private final EngineDiscoveryService discoveryService; // nullable
     private HttpServer server;
 
     public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector, FlowPatchManager patchManager) {
-        this(port, flowManager, collector, patchManager, InfluxDbConfig.fromEnv());
+        this(port, flowManager, collector, patchManager, InfluxDbConfig.fromEnv(), null);
+    }
+
+    public HttpApiServer(int port, FlowManager flowManager, MetricsCollector collector,
+                         FlowPatchManager patchManager, InfluxDbConfig influxDbConfig) {
+        this(port, flowManager, collector, patchManager, influxDbConfig, null);
     }
 
     public void start() throws Exception {
         this.server = HttpServer.create(new InetSocketAddress(this.port), 0);
+
+        EngineHandler engineHandler = Objects.nonNull(this.discoveryService)
+                ? new EngineHandler(this.discoveryService)
+                : new EngineHandler(null);
 
         RouterHandler router = new RouterHandler(
                 new FlowHandler(this.flowManager, this.patchManager, this.collector),
@@ -38,7 +49,8 @@ public class HttpApiServer {
                 new HealthHandler(this.flowManager),
                 new NodeHandler(this.flowManager, this.collector),
                 new WireHandler(this.flowManager, this.collector),
-                new StatsHandler(this.flowManager, this.collector, this.influxDbConfig)
+                new StatsHandler(this.flowManager, this.collector, this.influxDbConfig),
+                engineHandler
         );
 
         // 모든 요청을 "/" 컨텍스트로 받음 (단일 컨텍스트로 통합)

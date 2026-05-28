@@ -25,10 +25,18 @@ public class MqttClientPool {
 
     private final List<MqttClient> allClients = new ArrayList<>();
 
+    private final boolean cleanStart;
+
     public MqttClientPool(String brokerUrl, String clientIdPrefix, int poolSize, int qos) throws Exception {
+        this(brokerUrl, clientIdPrefix, poolSize, qos, true);
+    }
+
+    // cleanStart=false: persistent session (cross-engine subscriber용, 브로커 큐잉 활성화)
+    public MqttClientPool(String brokerUrl, String clientIdPrefix, int poolSize, int qos, boolean cleanStart) throws Exception {
         this.brokerUrl = brokerUrl;
         this.clientIdPrefix = clientIdPrefix;
         this.qos = qos;
+        this.cleanStart = cleanStart;
         this.pubPool = new ArrayBlockingQueue<>(poolSize);
         this.subPool = new ArrayBlockingQueue<>(poolSize);
 
@@ -46,16 +54,18 @@ public class MqttClientPool {
             this.allClients.add(client);
         }
 
-        log.info("[MqttClientPool] 초기화 완료 - broker: {}, poolSize: {}", this.brokerUrl, poolSize);
+        log.info("[MqttClientPool] 초기화 완료 - broker: {}, poolSize: {}, cleanStart: {}", this.brokerUrl, poolSize, cleanStart);
     }
 
     private MqttClient createClient(String suffix) throws Exception {
-
-        String clientId = this.clientIdPrefix + "-" + suffix + "-" + System.nanoTime();
+        // cleanStart=false이면 stable ID (재시작 후에도 브로커가 세션 복구)
+        String clientId = this.cleanStart
+                ? this.clientIdPrefix + "-" + suffix + "-" + System.nanoTime()
+                : this.clientIdPrefix + "-" + suffix;
         MqttClient client = new MqttClient(this.brokerUrl, clientId, new MemoryPersistence());
 
         MqttConnectionOptions opts = new MqttConnectionOptions();
-        opts.setCleanStart(true);
+        opts.setCleanStart(this.cleanStart);
         opts.setAutomaticReconnect(true);
 
         client.connect(opts);

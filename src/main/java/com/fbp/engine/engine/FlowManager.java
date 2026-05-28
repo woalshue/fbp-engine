@@ -52,22 +52,31 @@ public class FlowManager {
     private final Map<String, FlowEntry> flows = new LinkedHashMap<>(); // FlowDefinition의 id, FlowEntry
     private final BridgeConnectionFactory connectionFactory;
     private final MetricsCollector metricsCollector; // deploy/stop/remove 시 flow_events 기록
+    private final String engineId; // null이면 단일 엔진 모드, 설정 시 분산 플로우 활성화
 
     public FlowManager(FlowEngine engine, NodeRegistry registry,
                        BridgeConnectionFactory connectionFactory,
                        MetricsCollector metricsCollector) {
+        this(engine, registry, connectionFactory, metricsCollector, null);
+    }
+
+    public FlowManager(FlowEngine engine, NodeRegistry registry,
+                       BridgeConnectionFactory connectionFactory,
+                       MetricsCollector metricsCollector,
+                       String engineId) {
         this.engine = engine;
         this.registry = registry;
         this.connectionFactory = connectionFactory;
         this.metricsCollector = metricsCollector;
+        this.engineId = engineId;
     }
 
     public FlowManager(FlowEngine engine, NodeRegistry registry, BridgeConnectionFactory connectionFactory) {
-        this(engine, registry, connectionFactory, null);
+        this(engine, registry, connectionFactory, null, null);
     }
 
     public FlowManager(FlowEngine engine, NodeRegistry registry) {
-        this(engine, registry, null, null);
+        this(engine, registry, null, null, null);
     }
 
     // FlowDefinition -> Flow 생성 -> 등록, 실행
@@ -261,11 +270,13 @@ public class FlowManager {
 
         Flow flow = new Flow(definition.getId());
 
-        // 노드 생성, 등록
+        // 노드 생성 - 분산 모드이면 이 엔진 소유 노드만 생성
         for (NodeDefinition nodeDef : definition.getNodes()) {
+            if (!isOwnedByThisEngine(nodeDef)) {
+                continue;
+            }
 
             try {
-                // config에 nodeId 추가
                 Map<String, Object> config = new HashMap<>(nodeDef.getConfig());
                 config.put("id", nodeDef.getId());
 
@@ -276,27 +287,69 @@ public class FlowManager {
             }
         }
 
-        // 연결 - connectionFactory가 있으면 factory 사용, 없으면 LocalConnection 자동 생성
+        // 연결 처리
         for (ConnectionDefinition connDef : definition.getConnections()) {
+            String srcEngine = definition.getNode(connDef.getSourceNodeId())
+                    .map(n -> n.getEngine()).orElse(null);
+            String tgtEngine = definition.getNode(connDef.getTargetNodeId())
+                    .map(n -> n.getEngine()).orElse(null);
 
-            if (Objects.nonNull(this.connectionFactory)) {
+            boolean isCrossEngine = this.engineId != null
+                    && Objects.nonNull(srcEngine)
+                    && Objects.nonNull(tgtEngine)
+                    && !srcEngine.equals(tgtEngine);
 
-                Connection connection = this.connectionFactory.create(connDef, definition);
-                flow.connect(
-                        connDef.getSourceNodeId(), connDef.getSourcePort(),
-                        connDef.getTargetNodeId(), connDef.getTargetPort(),
-                        connection
-                );
-
+            if (isCrossEngine) {
+                if (this.engineId.equals(srcEngine)) {
+                    // Publisher 측: 소스가 이 엔진 → 출력 포트에만 연결
+                    Connection conn = this.connectionFactory.createCrossEnginePublisher(connDef, definition);
+                    flow.connectOutput(connDef.getSourceNodeId(), connDef.getSourcePort(), conn);
+                    log.info("[FlowManager] CrossEngine Publisher 연결: {}:{} → topic", connDef.getSourceNodeId(), connDef.getSourcePort());
+                } else if (this.engineId.equals(tgtEngine)) {
+                    // Subscriber 측: 타겟이 이 엔진 → 입력 포트에만 연결
+                    Connection conn = this.connectionFactory.createCrossEngineSubscriber(connDef, definition);
+                    flow.connectInput(conn, connDef.getTargetNodeId(), connDef.getTargetPort());
+                    log.info("[FlowManager] CrossEngine Subscriber 연결: topic → {}:{}", connDef.getTargetNodeId(), connDef.getTargetPort());
+                }
+                // 이 엔진과 무관한 연결은 스킵
             } else {
-                flow.connect(
-                        connDef.getSourceNodeId(), connDef.getSourcePort(),
-                        connDef.getTargetNodeId(), connDef.getTargetPort()
-                );
+                // 양쪽 노드가 모두이 엔진 소유인지 확인
+                NodeDefinition srcNode = definition.getNode(connDef.getSourceNodeId()).orElse(null);
+                NodeDefinition tgtNode = definition.getNode(connDef.getTargetNodeId()).orElse(null);
+
+                if (this.engineId != null) {
+                    boolean srcOwned = srcNode == null || isOwnedByThisEngine(srcNode);
+                    boolean tgtOwned = tgtNode == null || isOwnedByThisEngine(tgtNode);
+                    if (!srcOwned || !tgtOwned) {
+                        continue; // 이 엔진과 무관한 연결 스킵
+                    }
+                }
+
+                // 단일 엔진 내 연결 또는 단일 엔진 모드
+                if (Objects.nonNull(this.connectionFactory)) {
+                    Connection connection = this.connectionFactory.create(connDef, definition);
+                    flow.connect(
+                            connDef.getSourceNodeId(), connDef.getSourcePort(),
+                            connDef.getTargetNodeId(), connDef.getTargetPort(),
+                            connection
+                    );
+                } else {
+                    flow.connect(
+                            connDef.getSourceNodeId(), connDef.getSourcePort(),
+                            connDef.getTargetNodeId(), connDef.getTargetPort()
+                    );
+                }
             }
         }
 
         return flow;
+    }
+
+    // 이 엔진이 소유한 노드인지 확인 (engineId=null이면 모든 노드 소유)
+    private boolean isOwnedByThisEngine(NodeDefinition nodeDef) {
+        if (this.engineId == null) return true; // 단일 엔진 모드
+        if (nodeDef.getEngine() == null) return true; // engine 필드 없으면 모든 엔진에서 생성
+        return this.engineId.equals(nodeDef.getEngine());
     }
 
     public long getStartTime(String flowId) {

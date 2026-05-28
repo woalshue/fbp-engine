@@ -17,6 +17,8 @@ import java.util.concurrent.atomic.LongAdder;
 @Slf4j
 public class MetricsCollector {
 
+    private final String engineId; // InfluxDB 태그용 엔진 ID (null이면 "default")
+
     // Hot Path - lock-free 큐
     private final MetricsQueue queue;
 
@@ -25,6 +27,7 @@ public class MetricsCollector {
     private final Map<String, WireAggregator> wireAggregators = new ConcurrentHashMap<>();
     private final Map<String, FlowAggregator> flowAggregators = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> ruleHitCounters = new ConcurrentHashMap<>(); // MetricsEvent에 ruleHitCount 집계를 WireAggregator 대신 별도 Map으로 관리
+    private final Map<String, CrossEngineAggregator> crossEngineAggregators = new ConcurrentHashMap<>();
 
     // 도메인 메트릭
     private final DomainMetricsExtractor domainExtractor;
@@ -50,7 +53,12 @@ public class MetricsCollector {
     private final InfluxDbConfig config;
 
     public MetricsCollector(InfluxDbConfig config) {
+        this(config, null);
+    }
+
+    public MetricsCollector(InfluxDbConfig config, String engineId) {
         this.config = config;
+        this.engineId = engineId;
         this.queue = new MetricsQueue(100_000);
         this.bucketer = new TimeWindowBucketer();
         this.domainExtractor = new DomainMetricsExtractor(this.queue);
@@ -274,6 +282,7 @@ public class MetricsCollector {
     private void tick() {
 
         long now = System.currentTimeMillis();
+        String eid = this.engineId != null ? this.engineId : "default";
 
         // engine_stats 추가
         Runtime runtime = Runtime.getRuntime();
@@ -282,6 +291,7 @@ public class MetricsCollector {
         long totalNodes = this.nodeAggregators.size();
 
         Point enginePoint = Point.measurement("engine_stats")
+                .addTag("engine_id", eid)
                 .addTag("host", this.getHostName())
                 .addField("active_flows", activeFlows)
                 .addField("total_nodes", totalNodes)
@@ -298,6 +308,7 @@ public class MetricsCollector {
             String[] parts = key.split(":", 2);
             String flowId = parts[0];
             Point point = Point.measurement("node_stats")
+                    .addTag("engine_id", eid)
                     .addTag("flow_id", flowId)
                     .addTag("node_id", snap.nodeId())
                     .addTag("node_type", snap.nodeType())
@@ -316,6 +327,7 @@ public class MetricsCollector {
         this.flowAggregators.forEach((flowId, agg) -> {
             FlowAggregator.Snapshot snap = agg.snapshot();
             Point point = Point.measurement("flow_stats")
+                    .addTag("engine_id", eid)
                     .addTag("flow_id", flowId)
                     .addTag("transport", snap.transport())
                     .addField("processed", snap.processed())
@@ -332,6 +344,7 @@ public class MetricsCollector {
             String[] parts = key.split(":", 2);
             String flowId = parts[0];
             Point point = Point.measurement("wire_stats")
+                    .addTag("engine_id", eid)
                     .addTag("flow_id", flowId)
                     .addTag("wire_id", snap.wireId())
                     .addTag("transport", snap.transport())
@@ -352,10 +365,28 @@ public class MetricsCollector {
             String ruleName = parts[2];
 
             Point point = Point.measurement("domain_rule_hits")
+                    .addTag("engine_id", eid)
                     .addTag("flow_id", flowId)
                     .addTag("node_id", nodeId)
                     .addTag("rule_name", ruleName)
                     .addField("count", counter.sum())
+                    .time(now, WritePrecision.MS);
+            this.influxWriter.write(point);
+        });
+
+        // cross-engine 통계
+        this.crossEngineAggregators.forEach((key, agg) -> {
+            CrossEngineAggregator.Snapshot snap = agg.snapshot();
+            String[] parts = key.split(":", 2);
+            String flowId = parts[0];
+            Point point = Point.measurement("cross_engine_stats")
+                    .addTag("engine_id", eid)
+                    .addTag("flow_id", flowId)
+                    .addTag("wire_id", snap.wireId())
+                    .addField("published", snap.published())
+                    .addField("received", snap.received())
+                    .addField("rtt_avg_ms", snap.rttAvgMs())
+                    .addField("rtt_p99_ms", snap.rttP99Ms())
                     .time(now, WritePrecision.MS);
             this.influxWriter.write(point);
         });
@@ -490,5 +521,24 @@ public class MetricsCollector {
         return Objects.nonNull(agg)
                 ? agg.snapshot()
                 : null;
+    }
+
+    // cross-engine publisher 측 카운트 (큐 바이패스 - 직접 집계)
+    public void recordCrossEnginePublish(String flowId, String wireId) {
+        getCrossEngineAgg(flowId, wireId).recordPublish();
+    }
+
+    // cross-engine subscriber 측 수신 + RTT
+    public void recordCrossEngineReceive(String flowId, String wireId, long latencyMs) {
+        getCrossEngineAgg(flowId, wireId).recordReceive(latencyMs);
+    }
+
+    private CrossEngineAggregator getCrossEngineAgg(String flowId, String wireId) {
+        return this.crossEngineAggregators.computeIfAbsent(flowId + ":" + wireId,
+                k -> new CrossEngineAggregator(wireId));
+    }
+
+    public String getEngineId() {
+        return this.engineId;
     }
 }

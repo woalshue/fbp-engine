@@ -47,6 +47,7 @@ public class FlowCommand {
                 case "history" -> this.history(args, jsonOutput);
                 case "rollback" -> this.rollback(args, jsonOutput);
                 case "start" -> this.start(args, jsonOutput);
+                case "topology" -> this.topology(args, jsonOutput);
                 default -> System.out.println("알 수 없는 명령어: " + args[1]);
             }
         } catch (Exception e) {
@@ -393,6 +394,85 @@ public class FlowCommand {
         System.out.println("시작 완료: " + args[2]);
     }
 
+    // flow topology <id>
+    private void topology(String[] args, boolean jsonOutput) throws Exception {
+        if (args.length < 3) {
+            System.out.println("사용법: flow topology <id>");
+            return;
+        }
+
+        String flowId = args[2];
+
+        // 노드 목록 (engine 필드 포함)
+        String nodesJson = this.context.getRestApiClient().get("/flows/" + flowId + "/nodes");
+        // 엔진 목록
+        String enginesJson = this.context.getRestApiClient().get("/engines");
+
+        if (jsonOutput) {
+            JsonPrinter.print(nodesJson);
+            return;
+        }
+
+        JsonNode nodes = this.objectMapper.readTree(nodesJson);
+        JsonNode engines = this.objectMapper.readTree(enginesJson);
+
+        // 엔진별 노드 분류
+        Map<String, List<String>> engineNodes = new java.util.LinkedHashMap<>();
+        for (JsonNode node : nodes) {
+            String engine = node.path("engine").asText("");
+            if (engine.isBlank()) engine = "(local)";
+            engineNodes.computeIfAbsent(engine, k -> new ArrayList<>()).add(
+                    node.path("id").asText() + " [" + node.path("type").asText() + "]"
+            );
+        }
+
+        // 엔진 상태 맵
+        Map<String, String> engineStatus = new java.util.HashMap<>();
+        for (JsonNode eng : engines) {
+            engineStatus.put(eng.path("engine_id").asText(), eng.path("status").asText("UNKNOWN"));
+        }
+
+        System.out.println("Flow: " + flowId);
+        boolean isDistributed = engineNodes.size() > 1 || !engineNodes.containsKey("(local)");
+        System.out.println("Type: " + (isDistributed ? "DISTRIBUTED" : "LOCAL"));
+        System.out.println();
+
+        engineNodes.forEach((engine, nodeList) -> {
+            String status = engineStatus.getOrDefault(engine, "");
+            System.out.printf("  [%s]%s%n", engine, status.isBlank() ? "" : " (" + status + ")");
+            nodeList.forEach(n -> System.out.println("    - " + n));
+            System.out.println();
+        });
+
+        // 연결 정보
+        String wiresJson = this.context.getRestApiClient().get("/flows/" + flowId + "/wires");
+        JsonNode wires = this.objectMapper.readTree(wiresJson);
+        if (wires.size() > 0) {
+            System.out.println("  Connections:");
+            for (JsonNode wire : wires) {
+                System.out.printf("    %s → %s [%s]%n",
+                        wire.path("from").asText(),
+                        wire.path("to").asText(),
+                        wire.path("transport").asText("local"));
+            }
+        }
+
+        System.out.println();
+        System.out.println("  Peer Engines:");
+        boolean allOnline = true;
+        for (JsonNode eng : engines) {
+            String eid = eng.path("engine_id").asText();
+            String status = eng.path("status").asText();
+            if (!"SELF".equals(status)) {
+                System.out.printf("    [%s: %s]%n", eid, status);
+                if (!"ONLINE".equals(status)) allOnline = false;
+            }
+        }
+
+        System.out.println();
+        System.out.println("  Status: " + (isDistributed ? (allOnline ? "HEALTHY" : "DEGRADED") : "LOCAL"));
+    }
+
     private void printHelp() {
         System.out.println("사용법: flow <command> [options]");
         System.out.println("  list                              - 플로우 목록");
@@ -402,6 +482,7 @@ public class FlowCommand {
         System.out.println("  restart <id>                      - 플로우 재시작");
         System.out.println("  remove <id>                       - 플로우 삭제");
         System.out.println("  status <id>                       - 플로우 상태");
+        System.out.println("  topology <id>                     - 분산 플로우 토폴로지");
         System.out.println("  patch <id> <file>                 - 플로우 패치");
         System.out.println("  add-node <id> <spec>              - 노드 추가");
         System.out.println("  remove-node <id> <node-id>        - 노드 제거");
