@@ -150,7 +150,7 @@ public class InfluxDbBatchWriter {
 
             while (attempts < config.getMaxRetryAttempts()) {
                 try {
-                    this.writeApis.get(bucket).writePoints(config.getOrg(), bucket, points);
+                    this.writeApis.get(bucket).writePoints(bucket, config.getOrg(), points);
                     log.debug("[InfluxDbBatchWriter] bucket={}, {}건 전송 완료", bucket, points.size());
                     break;
                 } catch (Exception e) {

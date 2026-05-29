@@ -61,6 +61,8 @@ public class Main {
             System.out.println("엔진 발견 서비스 시작 - engineId=" + engineId + ", broker=" + systemBroker);
         }
 
+        collector.start();
+
         // HTTP API 서버 시작
         HttpApiServer server = new HttpApiServer(port, flowManager, collector,
                 patchManager, influxConfig, discoveryService);

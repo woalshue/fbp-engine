@@ -3,6 +3,7 @@ package com.fbp.engine.metrics.collector;
 import com.fbp.engine.parser.FlowDefinition;
 import com.influxdb.client.write.Point;
 import com.influxdb.client.domain.WritePrecision;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.net.InetAddress;
@@ -17,6 +18,7 @@ import java.util.concurrent.atomic.LongAdder;
 @Slf4j
 public class MetricsCollector {
 
+    @Getter
     private final String engineId; // InfluxDB 태그용 엔진 ID (null이면 "default")
 
     // Hot Path - lock-free 큐
@@ -543,9 +545,5 @@ public class MetricsCollector {
                 .filter(e -> e.getKey().startsWith(flowId + ":"))
                 .map(e -> e.getValue().snapshot())
                 .toList();
-    }
-
-    public String getEngineId() {
-        return this.engineId;
     }
 }
