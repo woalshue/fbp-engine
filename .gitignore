@@ -46,3 +46,7 @@ Temporary Items
 logs/
 temp/
 tmp/
+
+### Docker ###
+docker/.env
+docker/data/

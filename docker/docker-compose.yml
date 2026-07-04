@@ -1,0 +1,118 @@
+version: "3.8"
+
+services:
+  # 1. InfluxDB
+  influxdb:
+    image: influxdb:2.7
+    container_name: iot-influxdb
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USER}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_ADMIN_TOKEN}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks:
+      - iot-network
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. Node-RED
+  nodered:
+    build:
+      context: ./nodered
+      dockerfile: Dockerfile
+    container_name: iot-nodered
+    restart: unless-stopped
+    ports:
+      - "1880:1880"
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ./data/nodered:/data
+    networks:
+      - iot-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+
+  # 3. Grafana
+  grafana:
+    image: grafana/grafana:10.2.0
+    container_name: iot-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: "grafana-clock-panel"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    networks:
+      - iot-network
+    depends_on:
+      influxdb:
+        condition: service_healthy
+
+  # 4. Mosquitto (들여쓰기 수정 완료)
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: iot-mosquitto
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+      - mosquitto-log:/mosquitto/log
+    networks:
+      - iot-network
+
+  # ============================================================
+  # MODBUS TCP 시뮬레이터
+  # ============================================================
+  modbus-sim:
+    image: oitc/modbus-server:latest
+    container_name: iot-modbus-sim
+    restart: unless-stopped
+    ports:
+      - "1502:502"
+    networks:
+      - iot-network
+
+# ============================================================
+# 볼륨 정의 (Mosquitto 볼륨 누락분 추가 완료)
+# ============================================================
+volumes:
+  influxdb-data:
+    driver: local
+  influxdb-config:
+    driver: local
+  grafana-data:
+    driver: local
+  mosquitto-data:
+    driver: local
+  mosquitto-log:
+    driver: local
+
+# ============================================================
+# 네트워크 정의
+# ============================================================
+networks:
+  iot-network:
+    driver: bridge
+    name: iot-network
